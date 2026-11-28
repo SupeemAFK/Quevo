@@ -121,8 +121,9 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 	var ticket Ticket
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var status string
-		err := tx.Raw(`SELECT t.status FROM tickets t JOIN operator_services os ON os.service_id = t.service_id
-			AND os.operator_id = ? WHERE t.id = ? AND t.assigned_operator_id = ? FOR UPDATE OF t`, operatorID, ticketID, operatorID).Row().Scan(&status)
+		// The assignment is the authorization boundary for finishing claimed
+		// work. Revoking a queue/counter grant must not strand the ticket.
+		err := tx.Raw(`SELECT t.status FROM tickets t WHERE t.id = ? AND t.assigned_operator_id = ? FOR UPDATE OF t`, ticketID, operatorID).Row().Scan(&status)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTicketNotFound
 		}
