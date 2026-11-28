@@ -165,7 +165,7 @@ func (r *Repository) CallNext(ctx context.Context, input CallNextInput) (Ticket,
 			(now() AT TIME ZONE b.timezone)::date
 			FROM services s JOIN branches b ON b.id = s.branch_id CROSS JOIN users u
 			LEFT JOIN operator_services os ON os.service_id = s.id AND os.operator_id = u.id
-			WHERE s.id = ? AND u.id = ? AND s.active AND (? = '' OR s.branch_id::text = ?) FOR UPDATE OF u`,
+			WHERE s.id = ? AND u.id = ? AND (? = '' OR s.branch_id::text = ?) FOR UPDATE OF u`,
 			input.ServiceID, input.OperatorID, input.BranchID, input.BranchID).Row().Scan(&branchID, &allowed, &businessDate)
 		if errors.Is(err, sql.ErrNoRows) || (err == nil && !allowed) {
 			return ErrQueueUnauthorized

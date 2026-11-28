@@ -42,6 +42,11 @@ const operator: Identity = {
   displayName: 'Demo Operator',
   role: 'OPERATOR',
 }
+const manager: Identity = {
+  id: 'manager-1',
+  displayName: 'Demo Branch Manager',
+  role: 'BRANCH_MANAGER',
+}
 
 function renderWithTheme(children: ReactNode) {
   return render(<ThemeProvider>{children}</ThemeProvider>)
@@ -109,6 +114,26 @@ describe('AuthenticatedShell', () => {
     expect(mocks.invalidate.mock.invocationCallOrder[0]).toBeGreaterThan(
       mocks.navigate.mock.invocationCallOrder[0],
     )
+  })
+
+  it('shows branch setup for a branch manager and clears manager queries on sign out', async () => {
+    const user = userEvent.setup()
+    renderWithTheme(
+      <AuthenticatedShell currentSection="manager" user={manager}>
+        <h1>Manager page</h1>
+      </AuthenticatedShell>,
+    )
+
+    const setupLink = screen.getByRole('link', { name: 'Branch setup' })
+    expect(setupLink).toHaveAttribute('href', '/manager')
+    expect(setupLink).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Branch manager')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Choose a service' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Operator queue' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(mocks.signOut).toHaveBeenCalledOnce())
+    expect(mocks.removeQueries).toHaveBeenCalledWith({ queryKey: ['manager'] })
   })
 
   it('announces a failed sign-out attempt', async () => {

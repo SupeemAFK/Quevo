@@ -1,7 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useRouter } from '@tanstack/react-router'
-import { ArrowRight, ListOrdered, LogOut } from 'lucide-react'
+import { ArrowRight, ListOrdered, LogOut, Settings2 } from 'lucide-react'
 import { useState } from 'react'
+import { appEntry } from '@/lib/app-entry'
 import type { Identity } from '@/lib/auth'
 import { signOut } from '@/lib/auth'
 import { FeedbackMessage } from './feedback-message'
@@ -11,7 +12,7 @@ import { Button } from './ui/button'
 
 type Props = {
   user: Identity
-  currentSection: 'customer' | 'operator'
+  currentSection: 'customer' | 'operator' | 'manager'
   children: React.ReactNode
 }
 
@@ -19,10 +20,10 @@ export function AuthenticatedShell({ user, currentSection, children }: Props) {
   const queryClient = useQueryClient()
   const router = useRouter()
   const [signOutError, setSignOutError] = useState('')
-  const isCustomer = user.role === 'CUSTOMER'
-  const queuePath = isCustomer ? '/customer' : '/operator'
-  const queueLabel = isCustomer ? 'Choose a service' : 'Operator queue'
-  const roleLabel = isCustomer ? 'Customer' : 'Operator'
+  const entry = appEntry(user.role)
+  const homeSection =
+    user.role === 'CUSTOMER' ? 'customer' : user.role === 'OPERATOR' ? 'operator' : 'manager'
+  const QueueIcon = user.role === 'BRANCH_MANAGER' ? Settings2 : ListOrdered
 
   async function handleSignOut() {
     setSignOutError('')
@@ -30,6 +31,7 @@ export function AuthenticatedShell({ user, currentSection, children }: Props) {
       await signOut()
       queryClient.removeQueries({ queryKey: ['customer'] })
       queryClient.removeQueries({ queryKey: ['operator'] })
+      queryClient.removeQueries({ queryKey: ['manager'] })
       await router.navigate({ to: '/' })
       await router.invalidate()
     } catch {
@@ -58,14 +60,12 @@ export function AuthenticatedShell({ user, currentSection, children }: Props) {
             </Link>
             <nav aria-label="Application" className="flex items-center">
               <Link
-                aria-current={
-                  currentSection === (isCustomer ? 'customer' : 'operator') ? 'page' : undefined
-                }
+                aria-current={currentSection === homeSection ? 'page' : undefined}
                 className="inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                to={queuePath}
+                to={entry.path}
               >
-                <ListOrdered aria-hidden="true" className="mr-2" size={16} />
-                {queueLabel}
+                <QueueIcon aria-hidden="true" className="mr-2" size={16} />
+                {entry.navLabel}
                 <ArrowRight aria-hidden="true" className="ml-2" size={15} />
               </Link>
             </nav>
@@ -76,7 +76,7 @@ export function AuthenticatedShell({ user, currentSection, children }: Props) {
               <span className="block break-words font-medium text-foreground">
                 {user.displayName}
               </span>
-              <span className="hidden text-xs sm:block">{roleLabel}</span>
+              <span className="hidden text-xs sm:block">{entry.roleLabel}</span>
             </span>
             <Button
               className="min-h-11 px-4"

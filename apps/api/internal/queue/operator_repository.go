@@ -42,7 +42,8 @@ type TicketHandoff struct {
 	TransferredAt       time.Time
 }
 
-// ListOperatorQueues returns only active services assigned to the operator.
+// ListOperatorQueues returns services assigned to the operator that are active or
+// still have unfinished tickets, so disabling a service never hides work in progress.
 func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) ([]OperatorQueue, error) {
 	var queues []OperatorQueue
 	err := r.db.WithContext(ctx).Raw(`SELECT b.id::text AS branch_id, b.name AS branch_name,
@@ -52,7 +53,9 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		 AND t.business_date = (now() AT TIME ZONE b.timezone)::date AND t.status = 'WAITING') AS waiting_count
 		FROM operator_services os JOIN services s ON s.id = os.service_id
 		JOIN branches b ON b.id = s.branch_id JOIN users u ON u.id = os.operator_id
-		WHERE os.operator_id = ? AND u.role = 'OPERATOR' AND s.active
+		WHERE os.operator_id = ? AND u.role = 'OPERATOR'
+		AND (s.active OR EXISTS (SELECT 1 FROM tickets t WHERE t.service_id = s.id
+			AND t.status IN ('WAITING', 'PENDING', 'OPERATING')))
 		ORDER BY b.name, s.name, s.id`, operatorID).Scan(&queues).Error
 	if err != nil {
 		return nil, fmt.Errorf("list operator queues: %w", err)

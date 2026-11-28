@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { ArrowRight, LogIn, LogOut, Menu, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
+import { appEntry } from '@/lib/app-entry'
 import type { Identity } from '@/lib/auth'
 import { FeedbackMessage } from './feedback-message'
 import { QuevoMark } from './quevo-mark'
@@ -19,8 +20,7 @@ const sections = [{ href: '#workflows', label: 'How it works' }]
 export function LandingNavigation({ user, onSignOut, signOutError }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
-  const appPath = user?.role === 'CUSTOMER' ? '/customer' : '/operator'
-  const appLabel = user?.role === 'CUSTOMER' ? 'Open customer queue' : 'Open operator queue'
+  const entry = user ? appEntry(user.role) : null
 
   function closeMenu() {
     setMenuOpen(false)
@@ -109,10 +109,10 @@ export function LandingNavigation({ user, onSignOut, signOutError }: Props) {
               <Link
                 className="group flex min-h-11 items-center rounded-md px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline"
                 onClick={closeMenu}
-                to={user ? appPath : '/login'}
+                to={entry ? entry.path : '/login'}
               >
                 {user ? null : <LogIn aria-hidden="true" className="mr-2" size={16} />}
-                {user ? appLabel : 'Sign in'}
+                {entry ? entry.landingLabel : 'Sign in'}
                 {user ? (
                   <ArrowRight
                     aria-hidden="true"

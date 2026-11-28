@@ -57,6 +57,7 @@ func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, reposito
 	customerRoutes.GET("/tickets/active", handler.listActiveTickets)
 	customerRoutes.GET("/tickets/:ticketID", handler.getTicket)
 	registerOperatorRoutes(routes, authService, repository)
+	registerManagerRoutes(routes, authService, repository)
 }
 
 // ListServices returns active services available to customers.
