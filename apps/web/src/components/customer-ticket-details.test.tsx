@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { components } from '@/client/api/schema'
@@ -40,6 +40,12 @@ describe('CustomerTicketDetails', () => {
       'Skipped',
       'This ticket was skipped. Please speak with the service desk for guidance.',
       'text-status-warning',
+    ],
+    [
+      'CANCELLED',
+      'Cancelled',
+      'You cancelled this ticket. You can join the queue again if you still need service.',
+      'text-status-danger',
     ],
   ])(
     'shows the %s status as %s with useful guidance and semantic color',
@@ -113,6 +119,98 @@ describe('CustomerTicketDetails', () => {
     expect(screen.getByTestId('ticket-number')).toHaveTextContent('12')
     expect(screen.getByRole('button', { name: 'Refreshing…' })).toBeDisabled()
     expect(screen.getByRole('status')).toHaveTextContent('Refreshing ticket status…')
+  })
+
+  it('confirms before cancelling a waiting ticket', async () => {
+    const user = userEvent.setup()
+    const onCancel = vi.fn()
+    render(
+      <CustomerTicketDetails
+        feedback={null}
+        onCancel={onCancel}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={ticket}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Leave queue' }))
+    const dialog = screen.getByRole('dialog', { name: 'Leave this queue?' })
+    expect(within(dialog).getByText(/Ticket 12 will be cancelled/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel ticket' }))
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the ticket when the customer dismisses the confirmation', async () => {
+    const user = userEvent.setup()
+    const onCancel = vi.fn()
+    render(
+      <CustomerTicketDetails
+        feedback={null}
+        onCancel={onCancel}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={ticket}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Leave queue' }))
+    await user.click(screen.getByRole('button', { name: 'Keep waiting' }))
+    expect(onCancel).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('only offers cancellation while the ticket is waiting', () => {
+    const { rerender } = render(
+      <CustomerTicketDetails
+        feedback={null}
+        onCancel={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={ticket}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Leave queue' })).toBeInTheDocument()
+
+    rerender(
+      <CustomerTicketDetails
+        feedback={null}
+        onCancel={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={{ ...ticket, status: 'PENDING' }}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Leave queue' })).not.toBeInTheDocument()
+  })
+
+  it('shows cancellation progress and errors inside the confirmation', async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <CustomerTicketDetails
+        feedback={null}
+        onCancel={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={ticket}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Leave queue' }))
+    rerender(
+      <CustomerTicketDetails
+        cancelError="This ticket can no longer be cancelled."
+        cancelling
+        feedback={null}
+        onCancel={vi.fn()}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={ticket}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'Cancelling…' })).toBeDisabled()
+    expect(screen.getByRole('alert')).toHaveTextContent('This ticket can no longer be cancelled.')
   })
 
   it('keeps ticket details visible after a refresh failure', () => {

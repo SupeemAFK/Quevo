@@ -131,8 +131,7 @@ These are proposed product targets to make the baseline measurable. They are not
 3. Join its queue; the system creates a WAITING ticket.
 4. Receive the ticket number and view the ticket's current status.
 5. Be denied access if attempting to view another customer's ticket.
-
-Cancellation is deferred.
+6. While the ticket is WAITING, cancel it; the ticket becomes CANCELLED and the customer may join the same service again. A called or terminal ticket cannot be cancelled, and another customer's ticket is reported as not found.
 
 ### 8.2 Operator
 
@@ -152,7 +151,7 @@ The vertical slice covers authentication, logout, current identity and RBAC; cus
 
 ### Future sprints
 
-Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. The current proposal allocates cancellation/no-show and queue/counter scope to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
+Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. Customer cancellation is implemented in Sprint 2; no-show handling and queue/counter scope are allocated to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
 
 ## 10. Assumptions and decision log
 
