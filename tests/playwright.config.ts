@@ -6,7 +6,7 @@ export default defineConfig({
   reporter: 'list',
   globalSetup: './global-setup.ts',
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL: `http://127.0.0.1:${process.env.QUEVO_E2E_WEB_PORT ?? '3000'}`,
     trace: 'retain-on-failure',
   },
   projects: [

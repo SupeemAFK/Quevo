@@ -234,7 +234,9 @@ func (r *Repository) CallNext(ctx context.Context, input CallNextInput) (Ticket,
 		}
 		err := tx.Raw(`SELECT s.branch_id::text, (u.role = 'OPERATOR' AND (
 			EXISTS (SELECT 1 FROM queue_operators qo WHERE qo.queue_id = q.id AND qo.operator_id = u.id)
-			OR EXISTS (SELECT 1 FROM counter_queues cq JOIN counter_operators co ON co.counter_id = cq.counter_id
+			OR EXISTS (SELECT 1 FROM counter_queues cq
+				JOIN counter_operators co ON co.counter_id = cq.counter_id
+				JOIN branch_counters c ON c.id = cq.counter_id AND c.active
 				WHERE cq.queue_id = q.id AND co.operator_id = u.id)
 			OR (q.id = s.id AND EXISTS (SELECT 1 FROM operator_services os WHERE os.service_id = s.id AND os.operator_id = u.id))
 			)), (now() AT TIME ZONE b.timezone)::date

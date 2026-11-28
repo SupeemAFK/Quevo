@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { DatePicker } from '@/components/date-picker'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
+import { ManagerQueueList } from '@/components/manager-queue-list'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
 import {
@@ -227,6 +228,11 @@ function ManagerPage() {
                   </Button>
                 </form>
               </div>
+              {catalog.data.counters.length === 0 ? (
+                <p className="py-6 text-sm text-muted-foreground">
+                  No counters yet. Add the counters that staff this branch.
+                </p>
+              ) : null}
               <div className="divide-y">
                 {catalog.data.counters.map((counter) => (
                   <CounterEditor
@@ -261,7 +267,6 @@ function ServiceEditor({
   onSave: (run: () => Promise<unknown>) => void
 }) {
   const [name, setName] = useState(service.name)
-  const [queueName, setQueueName] = useState('')
   const [fields, setFields] = useState<FormField[]>(
     service.fields.map((field) => ({ ...field, options: [...field.options] })),
   )
@@ -328,55 +333,42 @@ function ServiceEditor({
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(16rem,0.9fr)]">
         <div className="space-y-3">
           <h3 className="text-sm font-semibold">Queues</h3>
-          {service.queues.map((queue) => (
-            <div className="flex flex-wrap items-center gap-2" key={queue.id}>
-              <span className="min-w-32 flex-1 text-sm">{queue.name}</span>
-              <Button
-                className="min-h-9"
-                disabled={busy}
-                onClick={() =>
-                  onSave(() =>
-                    updateManagerQueue({
-                      data: {
-                        branchId,
-                        queueId: queue.id,
-                        name: queue.name,
-                        active: !queue.active,
-                      },
-                    }),
-                  )
-                }
-                variant="outline"
-              >
-                {queue.active ? 'Pause' : 'Activate'}
-              </Button>
-            </div>
-          ))}
-          <form
-            className="flex gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (queueName.trim())
-                onSave(async () => {
-                  await createManagerQueue({
-                    data: { branchId, serviceId: service.id, name: queueName.trim() },
-                  })
-                  setQueueName('')
-                })
-            }}
-          >
-            <input
-              aria-label={`New queue for ${service.name}`}
-              className="min-h-10 min-w-0 flex-1 rounded-md border border-input bg-card px-3 text-sm"
-              maxLength={80}
-              onChange={(event) => setQueueName(event.target.value)}
-              placeholder="Add queue"
-              value={queueName}
-            />
-            <Button className="min-h-10" disabled={busy || !queueName.trim()} variant="outline">
-              <Plus aria-hidden="true" /> Add queue
-            </Button>
-          </form>
+          <ManagerQueueList
+            busy={busy}
+            onCreate={(queueName) =>
+              onSave(() =>
+                createManagerQueue({
+                  data: { branchId, serviceId: service.id, name: queueName },
+                }),
+              )
+            }
+            onRename={(queueId, queueName) =>
+              onSave(() =>
+                updateManagerQueue({
+                  data: {
+                    branchId,
+                    queueId,
+                    name: queueName,
+                    active: service.queues.find((queue) => queue.id === queueId)?.active ?? true,
+                  },
+                }),
+              )
+            }
+            onToggle={(queue, queueName) =>
+              onSave(() =>
+                updateManagerQueue({
+                  data: {
+                    branchId,
+                    queueId: queue.id,
+                    name: queueName,
+                    active: !queue.active,
+                  },
+                }),
+              )
+            }
+            queues={service.queues}
+            serviceName={service.name}
+          />
         </div>
 
         <form

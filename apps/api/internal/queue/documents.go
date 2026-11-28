@@ -131,7 +131,10 @@ func (r *Repository) authorizeTicketDocuments(ctx context.Context, actorID, role
 		OR (? = 'BRANCH_MANAGER' AND EXISTS (SELECT 1 FROM branch_managers bm WHERE bm.branch_id = t.branch_id AND bm.manager_id = ?))
 		OR (? = 'OPERATOR' AND t.assigned_operator_id = ?)
 		OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM queue_operators qo WHERE qo.queue_id = t.queue_id AND qo.operator_id = ?))
-		OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM counter_queues cq JOIN counter_operators co ON co.counter_id = cq.counter_id WHERE cq.queue_id = t.queue_id AND co.operator_id = ?))
+		OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM counter_queues cq
+			JOIN counter_operators co ON co.counter_id = cq.counter_id
+			JOIN branch_counters c ON c.id = cq.counter_id AND c.active
+			WHERE cq.queue_id = t.queue_id AND co.operator_id = ?))
 	))`, ticketID, role, actorID, role, actorID, role, actorID, role, actorID, role, actorID).Row().Scan(&allowed)
 	if err != nil {
 		return err

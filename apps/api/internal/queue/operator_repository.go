@@ -46,7 +46,9 @@ type TicketHandoff struct {
 	TransferredAt       time.Time
 }
 
-// ListOperatorQueues returns only active services assigned to the operator.
+// ListOperatorQueues returns queues the operator is currently granted, plus
+// queues where the operator still has a claimed ticket. A grant through a
+// disabled counter or an inactive queue does not open new work.
 func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) ([]OperatorQueue, error) {
 	var queues []OperatorQueue
 	err := r.db.WithContext(ctx).Raw(`SELECT DISTINCT b.id::text AS branch_id, b.name AS branch_name,
@@ -58,8 +60,13 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		JOIN users u ON u.id = ? AND u.role = 'OPERATOR'
 		WHERE ((q.active AND s.active) OR EXISTS (SELECT 1 FROM tickets t WHERE t.queue_id = q.id AND t.status IN ('WAITING', 'PENDING', 'OPERATING')))
 		AND (EXISTS (SELECT 1 FROM queue_operators qo WHERE qo.queue_id = q.id AND qo.operator_id = u.id)
-		 OR EXISTS (SELECT 1 FROM counter_queues cq JOIN counter_operators co ON co.counter_id = cq.counter_id WHERE cq.queue_id = q.id AND co.operator_id = u.id)
-		 OR (q.id = s.id AND EXISTS (SELECT 1 FROM operator_services os WHERE os.service_id = s.id AND os.operator_id = u.id)))
+		 OR EXISTS (SELECT 1 FROM counter_queues cq
+			JOIN counter_operators co ON co.counter_id = cq.counter_id
+			JOIN branch_counters c ON c.id = cq.counter_id AND c.active
+			WHERE cq.queue_id = q.id AND co.operator_id = u.id)
+		 OR (q.id = s.id AND EXISTS (SELECT 1 FROM operator_services os WHERE os.service_id = s.id AND os.operator_id = u.id))
+		 OR EXISTS (SELECT 1 FROM tickets assigned WHERE assigned.queue_id = q.id AND assigned.assigned_operator_id = u.id
+			AND assigned.status IN ('PENDING', 'OPERATING')))
 		ORDER BY branch_name, service_name, queue_name, queue_id`, operatorID).Scan(&queues).Error
 	if err != nil {
 		return nil, fmt.Errorf("list operator queues: %w", err)
@@ -139,13 +146,12 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 	}
 	var ticket Ticket
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		var status, serviceID, queueID string
-		err := tx.Raw(`SELECT t.status, t.service_id::text, t.queue_id::text FROM tickets t JOIN service_queues q ON q.id = t.queue_id
-			WHERE t.id = ? AND t.assigned_operator_id = ? AND (
-				EXISTS (SELECT 1 FROM queue_operators qo WHERE qo.queue_id = q.id AND qo.operator_id = ?)
-				OR EXISTS (SELECT 1 FROM counter_queues cq JOIN counter_operators co ON co.counter_id = cq.counter_id WHERE cq.queue_id = q.id AND co.operator_id = ?)
-				OR (q.id = t.service_id AND EXISTS (SELECT 1 FROM operator_services os WHERE os.service_id = t.service_id AND os.operator_id = ?))
-			) FOR UPDATE OF t`, ticketID, operatorID, operatorID, operatorID, operatorID).Row().Scan(&status, &serviceID, &queueID)
+		var status, serviceID string
+		// The assignment is the authorization boundary for finishing an
+		// already-claimed ticket. Revoking a counter or queue grant must not
+		// strand the operator's current ticket.
+		err := tx.Raw(`SELECT t.status, t.service_id::text FROM tickets t
+			WHERE t.id = ? AND t.assigned_operator_id = ? FOR UPDATE OF t`, ticketID, operatorID).Row().Scan(&status, &serviceID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrTicketNotFound
 		}
@@ -177,7 +183,6 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 		if err := loadTicketServiceContext(tx, ticket.ID, &ticket); err != nil {
 			return err
 		}
-		_ = queueID
 		return nil
 	})
 	if err != nil {

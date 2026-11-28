@@ -429,6 +429,9 @@ func (r *Repository) SetCounterAssignments(ctx context.Context, managerID, branc
 	if len(queueIDs) > 100 || len(operatorIDs) > 100 {
 		return ErrInvalidInput
 	}
+	if hasDuplicates(queueIDs) || hasDuplicates(operatorIDs) {
+		return ErrInvalidInput
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var allowed bool
 		if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM branch_counters WHERE id = ? AND branch_id = ?)`, counterID, branchID).Row().Scan(&allowed); err != nil {
@@ -436,6 +439,25 @@ func (r *Repository) SetCounterAssignments(ctx context.Context, managerID, branc
 		}
 		if !allowed {
 			return gorm.ErrRecordNotFound
+		}
+		// Only staff already associated with this branch may receive a counter
+		// grant. Operators are global users, so the branch relationship comes
+		// from their service, queue, or counter grants.
+		for _, operatorID := range operatorIDs {
+			if err := tx.Raw(`SELECT EXISTS (
+				SELECT 1 FROM users u WHERE u.id = ? AND u.role = 'OPERATOR' AND (
+					EXISTS (SELECT 1 FROM operator_services os JOIN services s ON s.id = os.service_id
+						WHERE os.operator_id = u.id AND s.branch_id = ?)
+					OR EXISTS (SELECT 1 FROM queue_operators qo JOIN service_queues q ON q.id = qo.queue_id
+						WHERE qo.operator_id = u.id AND q.branch_id = ?)
+					OR EXISTS (SELECT 1 FROM counter_operators co JOIN branch_counters c ON c.id = co.counter_id
+						WHERE co.operator_id = u.id AND c.branch_id = ?)
+				))`, operatorID, branchID, branchID, branchID).Row().Scan(&allowed); err != nil {
+				return err
+			}
+			if !allowed {
+				return ErrInvalidInput
+			}
 		}
 		if err := tx.Exec(`DELETE FROM counter_queues WHERE counter_id = ?`, counterID).Error; err != nil {
 			return err
@@ -465,6 +487,17 @@ func (r *Repository) SetCounterAssignments(ctx context.Context, managerID, branc
 		}
 		return nil
 	})
+}
+
+func hasDuplicates(values []string) bool {
+	seen := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		if _, ok := seen[value]; ok {
+			return true
+		}
+		seen[value] = struct{}{}
+	}
+	return false
 }
 
 type ManagedBranch struct {
@@ -526,7 +559,10 @@ func (r *Repository) TicketHistory(ctx context.Context, actorID, role, ticketID 
 			(? = 'BRANCH_MANAGER' AND EXISTS (SELECT 1 FROM branch_managers bm WHERE bm.branch_id = t.branch_id AND bm.manager_id = ?))
 			OR (? = 'OPERATOR' AND t.assigned_operator_id = ?)
 			OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM queue_operators qo WHERE qo.queue_id = t.queue_id AND qo.operator_id = ?))
-			OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM counter_queues cq JOIN counter_operators co ON co.counter_id = cq.counter_id WHERE cq.queue_id = t.queue_id AND co.operator_id = ?))
+			OR (? = 'OPERATOR' AND EXISTS (SELECT 1 FROM counter_queues cq
+				JOIN counter_operators co ON co.counter_id = cq.counter_id
+				JOIN branch_counters c ON c.id = cq.counter_id AND c.active
+				WHERE cq.queue_id = t.queue_id AND co.operator_id = ?))
 		))`, ticketID, role, actorID, role, actorID, role, actorID, role, actorID).Row().Scan(&allowed)
 	if err != nil {
 		return TicketHistoryPage{}, err
