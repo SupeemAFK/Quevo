@@ -18,6 +18,13 @@ async function expectMinimumTouchTarget(target: Locator) {
   expect(height).toBeGreaterThanOrEqual(44)
 }
 
+async function selectGeneralService(page: Page) {
+  const generalService = page.getByRole('radio', { name: /General Service/ })
+  if ((await generalService.count()) > 0) {
+    await generalService.check()
+  }
+}
+
 test('customer joins and recovers a ticket; operator serves, skips, and hands off tickets', async ({ browser, page }) => {
   test.setTimeout(60_000)
 
@@ -48,6 +55,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(secondDevice.getByRole('link', { name: 'Open customer queue' })).toBeVisible()
   await secondDevice.goto('/customer')
   await expect(secondDevice.getByText('General Service')).toBeVisible()
+  await selectGeneralService(secondDevice)
   await expect(secondDevice.getByRole('button', { name: 'Join queue' })).toBeEnabled()
   await secondDevice.getByRole('button', { name: 'Join queue' }).click()
   await expect(secondDevice.getByRole('heading', { name: 'Your ticket' })).toBeVisible()
@@ -77,6 +85,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await secondDevice.close()
 
   await expect(page.getByText('General Service')).toBeVisible()
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expectMinimumTouchTarget(page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByRole('alert')).toHaveText(
@@ -144,6 +153,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('2')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -166,6 +176,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('3')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -186,6 +197,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('4')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -197,6 +209,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()
 
   await page.goto('/customer')
+  await selectGeneralService(page)
   await page.getByRole('button', { name: 'Join queue' }).click()
   await expect(page.getByTestId('ticket-number')).toHaveText('5')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))

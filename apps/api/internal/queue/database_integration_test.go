@@ -39,6 +39,22 @@ func TestMigrationsAndSeedAreIdempotent(t *testing.T) {
 	if !handoffTableExists {
 		t.Fatal("ticket handoff audit table is missing after migration")
 	}
+	var branchManagersTableExists bool
+	if err := db.QueryRowContext(ctx, `SELECT to_regclass('public.branch_managers') IS NOT NULL`).Scan(&branchManagersTableExists); err != nil {
+		t.Fatalf("check branch manager assignment table: %v", err)
+	}
+	if !branchManagersTableExists {
+		t.Fatal("branch manager assignment table is missing after migration")
+	}
+	var serviceNameIndexExists bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'services_branch_name_unique'
+	)`).Scan(&serviceNameIndexExists); err != nil {
+		t.Fatalf("check branch service name index: %v", err)
+	}
+	if !serviceNameIndexExists {
+		t.Fatal("branch-scoped service name uniqueness index is missing after migration")
+	}
 	if err := database.Migrate(ctx, gormDB); err != nil {
 		t.Fatalf("apply migrations a second time: %v", err)
 	}
@@ -109,6 +125,61 @@ func TestMigrationsAndSeedAreIdempotent(t *testing.T) {
 		if count != table.want {
 			t.Errorf("%s rows = %d, want %d", table.name, count, table.want)
 		}
+	}
+}
+
+func TestSeedDemoManagerAssignment(t *testing.T) {
+	ctx, gormDB, db := newTestPostgresDB(t)
+	if err := database.Migrate(ctx, gormDB); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	credentials := database.SeedCredentials{
+		CustomerPasswordHash: "test-customer-hash",
+		OperatorPasswordHash: "test-operator-hash",
+		ManagerPasswordHash:  "test-manager-hash",
+	}
+	created, err := database.SeedDemo(ctx, gormDB, credentials, nil)
+	if err != nil {
+		t.Fatalf("seed demo data with manager: %v", err)
+	}
+	if !created.Manager {
+		t.Fatal("first seed did not report the new demo manager")
+	}
+	var role string
+	if err := db.QueryRowContext(ctx, `SELECT role FROM users WHERE id = $1`, database.DemoManagerID).Scan(&role); err != nil {
+		t.Fatalf("read demo manager role: %v", err)
+	}
+	if role != "BRANCH_MANAGER" {
+		t.Fatalf("demo manager role = %q; want BRANCH_MANAGER", role)
+	}
+	var assigned int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM branch_managers
+		WHERE branch_id = $1 AND manager_id = $2`, database.DemoBranchID, database.DemoManagerID).Scan(&assigned); err != nil {
+		t.Fatalf("count demo manager assignments: %v", err)
+	}
+	if assigned != 1 {
+		t.Fatalf("demo manager assignments = %d; want 1", assigned)
+	}
+
+	created, err = database.SeedDemo(ctx, gormDB, database.SeedCredentials{
+		CustomerPasswordHash: "new-customer-hash",
+		OperatorPasswordHash: "new-operator-hash",
+		ManagerPasswordHash:  "new-manager-hash",
+	}, nil)
+	if err != nil {
+		t.Fatalf("seed demo data with manager a second time: %v", err)
+	}
+	if created.Manager {
+		t.Fatal("second seed reported the existing demo manager as new")
+	}
+	var unchangedManagerPassword bool
+	if err := db.QueryRowContext(ctx, `SELECT password_hash = 'test-manager-hash' FROM users
+		WHERE id = $1`, database.DemoManagerID).Scan(&unchangedManagerPassword); err != nil {
+		t.Fatalf("check preserved demo manager password: %v", err)
+	}
+	if !unchangedManagerPassword {
+		t.Fatal("repeated seed changed the demo manager password")
 	}
 }
 

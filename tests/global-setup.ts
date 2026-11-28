@@ -54,8 +54,13 @@ export default async function globalSetup() {
     const credentials = JSON.parse(seedOutput)
     const customerPassword = credentials['customer@quevo.local']
     const operatorPassword = credentials['operator@quevo.local']
-    if (typeof customerPassword !== 'string' || typeof operatorPassword !== 'string') {
-      throw new Error('Seed did not create both demo accounts')
+    const managerPassword = credentials['manager@quevo.local']
+    if (
+      typeof customerPassword !== 'string' ||
+      typeof operatorPassword !== 'string' ||
+      typeof managerPassword !== 'string'
+    ) {
+      throw new Error('Seed did not create the demo customer, operator, and manager accounts')
     }
 
     const handoffOperatorSeed = await postgres.exec([
@@ -100,6 +105,7 @@ export default async function globalSetup() {
     await waitFor('http://127.0.0.1:3000', web, 'web app')
     process.env.QUEVO_E2E_CUSTOMER_PASSWORD = customerPassword
     process.env.QUEVO_E2E_OPERATOR_PASSWORD = operatorPassword
+    process.env.QUEVO_E2E_MANAGER_PASSWORD = managerPassword
   } catch (error) {
     await cleanup()
     throw error
