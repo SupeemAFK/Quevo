@@ -1,6 +1,7 @@
 package queue
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -22,8 +23,39 @@ type CreateManagedServiceRequest struct {
 
 type UpdateManagedServiceRequest struct {
 	// Name is optional; omit it to keep the current service name.
-	Name   *string `json:"name" example:"Account Opening"`
-	Active *bool   `json:"active" example:"true"`
+	// When present it must be a non-blank string of 1-80 runes after trimming.
+	Name *string `json:"name" minLength:"1" maxLength:"80" example:"Account Opening"`
+	// Active is required and must not be null.
+	Active *bool `json:"active" binding:"required" example:"true"`
+}
+
+// UnmarshalJSON rejects explicit nulls so the accepted body matches the generated contract.
+func (r *UpdateManagedServiceRequest) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if raw, ok := fields["name"]; ok {
+		if string(raw) == "null" {
+			return errors.New("name must not be null")
+		}
+		var name string
+		if err := json.Unmarshal(raw, &name); err != nil {
+			return err
+		}
+		r.Name = &name
+	}
+	if raw, ok := fields["active"]; ok {
+		if string(raw) == "null" {
+			return errors.New("active must not be null")
+		}
+		var active bool
+		if err := json.Unmarshal(raw, &active); err != nil {
+			return err
+		}
+		r.Active = &active
+	}
+	return nil
 }
 
 func registerManagerRoutes(routes *gin.RouterGroup, service *auth.Service, repository *Repository) {

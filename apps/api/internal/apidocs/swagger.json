@@ -495,15 +495,21 @@
             "queue.UpdateManagedServiceRequest": {
                 "properties": {
                     "active": {
+                        "description": "Active is required and must not be null.",
                         "example": true,
                         "type": "boolean"
                     },
                     "name": {
+                        "description": "Name is optional; omit it to keep the current service name.\nWhen present it must be a non-blank string of 1-80 runes after trimming.",
                         "example": "Account Opening",
-                        "type": "string",
-                        "description": "Name is optional; omit it to keep the current service name."
+                        "maxLength": 80,
+                        "minLength": 1,
+                        "type": "string"
                     }
                 },
+                "required": [
+                    "active"
+                ],
                 "type": "object"
             }
         },

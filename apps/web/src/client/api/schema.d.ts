@@ -512,10 +512,14 @@ export interface components {
             ticketNumber: string;
         };
         "queue.UpdateManagedServiceRequest": {
-            /** @example true */
-            active?: boolean;
+            /**
+             * @description Active is required and must not be null.
+             * @example true
+             */
+            active: boolean;
             /**
              * @description Name is optional; omit it to keep the current service name.
+             *     When present it must be a non-blank string of 1-80 runes after trimming.
              * @example Account Opening
              */
             name?: string;

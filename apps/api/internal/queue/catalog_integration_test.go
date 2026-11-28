@@ -171,6 +171,12 @@ func TestBranchServiceCatalogAPIWithPostgres(t *testing.T) {
 	if response := queueAPIRequest(router, http.MethodPatch, servicePath, map[string]string{"name": "Account Opening 2"}, managerSession); response.Code != http.StatusBadRequest {
 		t.Fatalf("update without active status = %d, want %d", response.Code, http.StatusBadRequest)
 	}
+	if response := queueAPIRequest(router, http.MethodPatch, servicePath, map[string]any{"name": "Account Opening", "active": nil}, managerSession); response.Code != http.StatusBadRequest {
+		t.Fatalf("update with null active status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
+	if response := queueAPIRequest(router, http.MethodPatch, servicePath, map[string]any{"name": nil, "active": true}, managerSession); response.Code != http.StatusBadRequest {
+		t.Fatalf("update with null name status = %d, want %d", response.Code, http.StatusBadRequest)
+	}
 	if response := queueAPIRequest(router, http.MethodPatch, servicePath, map[string]any{"name": "General Service", "active": true}, managerSession); response.Code != http.StatusConflict {
 		t.Fatalf("rename to duplicate status = %d, want %d", response.Code, http.StatusConflict)
 	}
