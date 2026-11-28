@@ -115,6 +115,8 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 		expected, next, update = "OPERATING", "COMPLETED", "UPDATE tickets SET status = 'COMPLETED', completed_at = now() WHERE id = ?"
 	case "skip":
 		expected, next, update = "PENDING", "SKIPPED", "UPDATE tickets SET status = 'SKIPPED', skipped_at = now() WHERE id = ?"
+	case "no-show":
+		expected, next, update = "PENDING", "NO_SHOW", "UPDATE tickets SET status = 'NO_SHOW', no_show_at = now() WHERE id = ?"
 	default:
 		return Ticket{}, ErrInvalidTransition
 	}
@@ -137,12 +139,40 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 		if err != nil {
 			return fmt.Errorf("transition ticket to %s: %w", next, err)
 		}
+		if err := writeTicketEvent(tx, ticket.ID, status, next, operatorID); err != nil {
+			return err
+		}
 		return nil
 	})
 	if err != nil {
 		return Ticket{}, err
 	}
 	return ticket, nil
+}
+
+// MarkNoShow records that a called customer did not arrive. Only the assigned
+// operator on an authorized queue can move a PENDING ticket to terminal NO_SHOW.
+func (r *Repository) MarkNoShow(ctx context.Context, operatorID, ticketID string) (Ticket, error) {
+	return r.TransitionTicket(ctx, operatorID, ticketID, "no-show")
+}
+
+func writeTicketEvent(tx *gorm.DB, ticketID, fromStatus, toStatus, actorID string) error {
+	var actor any
+	if actorID != "" {
+		actor = actorID
+	}
+	if err := tx.Exec(`INSERT INTO ticket_events (id, ticket_id, from_status, to_status, actor_id)
+		VALUES (?, ?, ?, ?, ?)`, uuid.NewString(), ticketID, nullableStatus(fromStatus), toStatus, actor).Error; err != nil {
+		return fmt.Errorf("record ticket status event: %w", err)
+	}
+	return nil
+}
+
+func nullableStatus(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
 }
 
 // ListHandoffCandidates returns authorized idle operators for the assigned ticket's service.

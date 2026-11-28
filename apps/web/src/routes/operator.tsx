@@ -25,7 +25,7 @@ import {
   updateOperatorTicket,
 } from '@/lib/operator-queue'
 
-type Action = 'call-next' | 'start' | 'complete' | 'skip'
+type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
 function queueKey(queue: { branchId: string; serviceId: string }) {
   return `${queue.branchId}:${queue.serviceId}`
@@ -91,7 +91,9 @@ function OperatorPage() {
             ? 'Service started.'
             : action === 'complete'
               ? 'Service completed.'
-              : 'Ticket skipped.',
+              : action === 'skip'
+                ? 'Ticket skipped.'
+                : 'Ticket marked no-show.',
       )
     },
     onError: async () => {

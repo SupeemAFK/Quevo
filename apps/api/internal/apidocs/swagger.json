@@ -148,27 +148,27 @@
             },
             "queue.HandoffCandidateResponse": {
                 "properties": {
-                    "id": {
-                        "type": "string",
-                        "format": "uuid"
-                    },
                     "displayName": {
+                        "type": "string"
+                    },
+                    "id": {
                         "type": "string"
                     }
                 },
                 "required": [
-                    "id",
-                    "displayName"
+                    "displayName",
+                    "id"
                 ],
                 "type": "object"
             },
             "queue.HandoffCandidatesResponse": {
                 "properties": {
                     "items": {
-                        "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/queue.HandoffCandidateResponse"
-                        }
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "required": [
@@ -243,8 +243,7 @@
             "queue.OperatorHandoffRequest": {
                 "properties": {
                     "recipientOperatorId": {
-                        "type": "string",
-                        "format": "uuid"
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -255,29 +254,26 @@
             "queue.OperatorHandoffResponse": {
                 "properties": {
                     "id": {
-                        "type": "string",
-                        "format": "uuid"
+                        "type": "string"
                     },
-                    "ticketNumber": {
+                    "recipientOperatorId": {
                         "type": "string"
                     },
                     "status": {
                         "type": "string"
                     },
-                    "recipientOperatorId": {
-                        "type": "string",
-                        "format": "uuid"
+                    "ticketNumber": {
+                        "type": "string"
                     },
                     "transferredAt": {
-                        "type": "string",
-                        "format": "date-time"
+                        "type": "string"
                     }
                 },
                 "required": [
                     "id",
-                    "ticketNumber",
-                    "status",
                     "recipientOperatorId",
+                    "status",
+                    "ticketNumber",
                     "transferredAt"
                 ],
                 "type": "object"
@@ -1632,106 +1628,109 @@
                 "operationId": "postOperatorTicketHandoff",
                 "parameters": [
                     {
-                        "name": "ticketId",
-                        "in": "path",
                         "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
                         "required": true,
                         "schema": {
-                            "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "type": "string"
                         }
                     }
                 ],
                 "requestBody": {
-                    "required": true,
                     "content": {
                         "application/json": {
                             "schema": {
-                                "$ref": "#/components/schemas/queue.OperatorHandoffRequest"
+                                "$ref": "#/components/schemas/queue.OperatorHandoffRequest",
+                                "summary": "request",
+                                "description": "Handoff recipient"
                             }
                         }
-                    }
+                    },
+                    "description": "Handoff recipient",
+                    "required": true
                 },
                 "responses": {
                     "200": {
-                        "description": "OK",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.OperatorHandoffResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "OK"
                     },
                     "400": {
-                        "description": "Bad Request",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Bad Request"
                     },
                     "401": {
-                        "description": "Unauthorized",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Unauthorized"
                     },
                     "403": {
-                        "description": "Forbidden",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Forbidden"
                     },
                     "404": {
-                        "description": "Not Found",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Not Found"
                     },
                     "409": {
-                        "description": "Conflict",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Conflict"
                     },
                     "500": {
-                        "description": "Internal Server Error",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Internal Server Error"
                     },
                     "503": {
-                        "description": "Service Unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Service Unavailable"
                     }
                 },
                 "security": [
@@ -1750,96 +1749,96 @@
                 "operationId": "getOperatorTicketHandoffOptions",
                 "parameters": [
                     {
-                        "name": "ticketId",
-                        "in": "path",
                         "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
                         "required": true,
                         "schema": {
-                            "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "type": "string"
                         }
                     }
                 ],
                 "responses": {
                     "200": {
-                        "description": "OK",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.HandoffCandidatesResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "OK"
                     },
                     "400": {
-                        "description": "Bad Request",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Bad Request"
                     },
                     "401": {
-                        "description": "Unauthorized",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Unauthorized"
                     },
                     "403": {
-                        "description": "Forbidden",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Forbidden"
                     },
                     "404": {
-                        "description": "Not Found",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Not Found"
                     },
                     "409": {
-                        "description": "Conflict",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Conflict"
                     },
                     "500": {
-                        "description": "Internal Server Error",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/queue.QueueErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Internal Server Error"
                     },
                     "503": {
-                        "description": "Service Unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
                                     "$ref": "#/components/schemas/auth.ErrorResponse"
                                 }
                             }
-                        }
+                        },
+                        "description": "Service Unavailable"
                     }
                 },
                 "security": [
@@ -1848,6 +1847,114 @@
                     }
                 ],
                 "summary": "List eligible operators for a ticket handoff",
+                "tags": [
+                    "operator"
+                ]
+            }
+        },
+        "/operator/tickets/{ticketId}/no-show": {
+            "post": {
+                "operationId": "postOperatorNoShowTicket",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.OperatorTicketResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Mark a called ticket as no-show",
                 "tags": [
                     "operator"
                 ]

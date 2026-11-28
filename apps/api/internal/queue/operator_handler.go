@@ -67,6 +67,7 @@ func registerOperatorRoutes(routes *gin.RouterGroup, service *auth.Service, repo
 	group.POST("/tickets/:ticketID/start", h.startTicket)
 	group.POST("/tickets/:ticketID/complete", h.completeTicket)
 	group.POST("/tickets/:ticketID/skip", h.skipTicket)
+	group.POST("/tickets/:ticketID/no-show", h.noShowTicket)
 	group.GET("/tickets/:ticketID/handoff-options", h.listHandoffCandidates)
 	group.POST("/tickets/:ticketID/handoff", h.handoffTicket)
 }
@@ -326,6 +327,24 @@ func (h Handler) completeTicket(c *gin.Context) { h.transitionTicket(c, "complet
 // @Failure 503 {object} auth.ErrorResponse
 // @Router /operator/tickets/{ticketId}/skip [post]
 func (h Handler) skipTicket(c *gin.Context) { h.transitionTicket(c, "skip") }
+
+// noShowTicket godoc
+// @Summary Mark a called ticket as no-show
+// @Tags operator
+// @ID postOperatorNoShowTicket
+// @Produce json
+// @Param ticketId path string true "Ticket ID" format(uuid)
+// @Security BearerAuth
+// @Success 200 {object} OperatorTicketResponse
+// @Failure 400 {object} QueueErrorResponse
+// @Failure 401 {object} auth.ErrorResponse
+// @Failure 403 {object} auth.ErrorResponse
+// @Failure 404 {object} QueueErrorResponse
+// @Failure 409 {object} QueueErrorResponse
+// @Failure 500 {object} QueueErrorResponse
+// @Failure 503 {object} auth.ErrorResponse
+// @Router /operator/tickets/{ticketId}/no-show [post]
+func (h Handler) noShowTicket(c *gin.Context) { h.transitionTicket(c, "no-show") }
 
 func (h Handler) transitionTicket(c *gin.Context, action string) {
 	if h.repository == nil {

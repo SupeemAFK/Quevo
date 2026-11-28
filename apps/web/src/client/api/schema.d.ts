@@ -267,6 +267,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operator/tickets/{ticketId}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a called ticket as no-show */
+        post: operations["postOperatorNoShowTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/tickets/{ticketId}/skip": {
         parameters: {
             query?: never;
@@ -431,9 +448,8 @@ export interface components {
             items: components["schemas"]["queue.TicketResponse"][];
         };
         "queue.HandoffCandidateResponse": {
-            /** Format: uuid */
-            id: string;
             displayName: string;
+            id: string;
         };
         "queue.HandoffCandidatesResponse": {
             items: components["schemas"]["queue.HandoffCandidateResponse"][];
@@ -454,17 +470,13 @@ export interface components {
             items: components["schemas"]["queue.ManagedService"][];
         };
         "queue.OperatorHandoffRequest": {
-            /** Format: uuid */
             recipientOperatorId: string;
         };
         "queue.OperatorHandoffResponse": {
-            /** Format: uuid */
             id: string;
-            ticketNumber: string;
-            status: string;
-            /** Format: uuid */
             recipientOperatorId: string;
-            /** Format: date-time */
+            status: string;
+            ticketNumber: string;
             transferredAt: string;
         };
         "queue.OperatorQueueDetailResponse": {
@@ -1419,6 +1431,7 @@ export interface operations {
             };
             cookie?: never;
         };
+        /** @description Handoff recipient */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["queue.OperatorHandoffRequest"];
@@ -1518,6 +1531,92 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.HandoffCandidatesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+        };
+    };
+    postOperatorNoShowTicket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID */
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.OperatorTicketResponse"];
                 };
             };
             /** @description Bad Request */
