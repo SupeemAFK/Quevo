@@ -30,7 +30,7 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 		Table("services AS s").
 		Select("s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name").
 		Joins("JOIN branches AS b ON b.id = s.branch_id").
-		Where("s.active = ?", true)
+		Where("s.active = ? AND EXISTS (SELECT 1 FROM service_queues AS q WHERE q.service_id = s.id AND q.branch_id = s.branch_id AND q.active = ?)", true, true)
 	if branchID != "" {
 		query = query.Where("s.branch_id = ?", branchID)
 	}

@@ -232,6 +232,23 @@ func TestPerQueueOperatorAssignmentPostgres(t *testing.T) {
 	if _, err := repo.JoinQueue(ctx, JoinQueueInput{CustomerID: otherCustomer, BranchID: branchID, ServiceID: database.DemoServiceID, QueueID: priorityID}); err != ErrServiceUnavailable {
 		t.Fatalf("join disabled queue err = %v; want ErrServiceUnavailable", err)
 	}
+
+	// A service with every queue deactivated must not be advertised as joinable.
+	disableMain := queueAPIRequest(router, http.MethodPatch, "/api/v1/manager/branches/"+branchID+"/queues/"+database.DemoServiceID,
+		map[string]any{"name": "Main queue", "active": false}, manager)
+	if disableMain.Code != http.StatusNoContent {
+		t.Fatalf("disable main queue = %d: %s", disableMain.Code, disableMain.Body.String())
+	}
+	unavailableServices := queueAPIRequest(router, http.MethodGet, "/api/v1/services", nil, customer)
+	var unavailable ServicesResponse
+	if unavailableServices.Code != http.StatusOK || json.Unmarshal(unavailableServices.Body.Bytes(), &unavailable) != nil {
+		t.Fatalf("customer service discovery with no active queues = %d %s", unavailableServices.Code, unavailableServices.Body.String())
+	}
+	for _, service := range unavailable.Items {
+		if service.ID == database.DemoServiceID {
+			t.Fatalf("service with no active queues is still joinable: %s", unavailableServices.Body.String())
+		}
+	}
 }
 
 func operatorPathForManager(branchID, queueID string) string {

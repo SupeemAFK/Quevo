@@ -49,6 +49,11 @@ const multiQueueService: Service = {
   ],
 }
 
+const queuelessService: Service = {
+  ...generalService,
+  queues: [],
+}
+
 const activeTicket: ActiveTicket = {
   id: 'ticket-1',
   branchId: 'branch-1',
@@ -168,6 +173,21 @@ describe('CustomerServiceSelection', () => {
     expect(
       screen.getByText('No active services are available right now. Check again later.'),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
+  })
+
+  it('does not allow joining a service without an active queue', () => {
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={vi.fn()}
+        services={[queuelessService]}
+      />,
+    )
+
+    expect(screen.getByText('This service has no active queues right now.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   })
 

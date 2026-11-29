@@ -55,13 +55,17 @@ export function CustomerServiceSelection({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (joining || joinStartedRef.current) return
-    if (!selectedService) {
-      setSelectionError('Select a service before joining the queue.')
+    if (!selectedService || !selectedQueue) {
+      setSelectionError(
+        selectedService
+          ? 'This service has no active queues right now.'
+          : 'Select a service before joining the queue.',
+      )
       return
     }
     setSelectionError('')
     joinStartedRef.current = true
-    onJoin({ service: selectedService, queueId: selectedQueue?.id })
+    onJoin({ service: selectedService, queueId: selectedQueue.id })
   }
 
   return (
@@ -266,6 +270,10 @@ export function CustomerServiceSelection({
             <p className="text-sm text-muted-foreground">
               Queue: <span className="font-medium text-foreground">{selectedQueue.name}</span>
             </p>
+          ) : selectedService ? (
+            <p className="text-sm text-muted-foreground">
+              This service has no active queues right now.
+            </p>
           ) : null}
 
           {joining ? <LoadingMessage>Joining queue…</LoadingMessage> : null}
@@ -278,7 +286,7 @@ export function CustomerServiceSelection({
           ) : null}
           <Button
             className="min-h-12 w-full px-5 sm:w-auto"
-            disabled={joining || services.length === 0 || !selectedService}
+            disabled={joining || !selectedQueue}
             type="submit"
           >
             {joining ? 'Joining queue…' : 'Join queue'}
