@@ -1,5 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
-import { ArrowRight, Check, CircleDot, Clock3, Megaphone, SkipForward, UserX, XCircle } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  CircleDot,
+  Clock3,
+  Megaphone,
+  SkipForward,
+  UserX,
+  XCircle,
+} from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
