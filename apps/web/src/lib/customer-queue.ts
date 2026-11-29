@@ -7,6 +7,7 @@ import { SESSION_COOKIE_NAME } from './session'
 type JoinQueueInput = {
   branchId: string
   serviceId: string
+  queueId?: string
 }
 
 function apiBaseUrl() {
@@ -50,7 +51,10 @@ export const joinQueue = createServerFn({ method: 'POST' })
     const { data: ticket, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
       '/branches/{branchId}/services/{serviceId}/tickets',
       {
-        params: { path: data },
+        params: {
+          path: { branchId: data.branchId, serviceId: data.serviceId },
+        },
+        body: data.queueId ? { queueId: data.queueId } : undefined,
         headers: { Authorization: `Bearer ${sessionToken()}` },
       },
     )

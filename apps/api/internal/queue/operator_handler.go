@@ -16,6 +16,8 @@ type OperatorTicketResponse struct {
 	Status       string    `json:"status" binding:"required"`
 	BusinessDate string    `json:"businessDate" binding:"required"`
 	JoinedAt     time.Time `json:"joinedAt" binding:"required"`
+	QueueID      string    `json:"queueId"`
+	QueueName    string    `json:"queueName"`
 }
 
 type OperatorQueueResponse struct {
@@ -23,8 +25,11 @@ type OperatorQueueResponse struct {
 	BranchName   string `json:"branchName" binding:"required"`
 	ServiceID    string `json:"serviceId" binding:"required"`
 	ServiceName  string `json:"serviceName" binding:"required"`
+	QueueID      string `json:"queueId" binding:"required"`
+	QueueName    string `json:"queueName" binding:"required"`
 	BusinessDate string `json:"businessDate" binding:"required"`
 	WaitingCount int64  `json:"waitingCount"`
+	AssignedOnly bool   `json:"assignedOnly"`
 }
 
 type OperatorQueuesResponse struct {
@@ -64,6 +69,8 @@ func registerOperatorRoutes(routes *gin.RouterGroup, service *auth.Service, repo
 	group.GET("/queues", h.listOperatorQueues)
 	group.GET("/branches/:branchID/services/:serviceID/tickets", h.getOperatorQueue)
 	group.POST("/branches/:branchID/services/:serviceID/tickets/call-next", h.callNext)
+	group.GET("/branches/:branchID/queues/:queueID/tickets", h.getOperatorQueueByQueue)
+	group.POST("/branches/:branchID/queues/:queueID/call-next", h.callNextByQueue)
 	group.POST("/tickets/:ticketID/start", h.startTicket)
 	group.POST("/tickets/:ticketID/complete", h.completeTicket)
 	group.POST("/tickets/:ticketID/skip", h.skipTicket)
@@ -231,6 +238,52 @@ func (h Handler) getOperatorQueue(c *gin.Context) {
 	c.JSON(http.StatusOK, response)
 }
 
+// getOperatorQueueByQueue returns one assigned queue with FIFO waiting tickets.
+// getOperatorQueueByQueue godoc
+// @Summary Get an authorized operator queue by ID
+// @Tags operator
+// @ID getOperatorQueueByQueue
+// @Produce json
+// @Param branchId path string true "Branch ID" format(uuid)
+// @Param queueId path string true "Queue ID" format(uuid)
+// @Security BearerAuth
+// @Success 200 {object} OperatorQueueDetailResponse
+// @Failure 400 {object} QueueErrorResponse
+// @Failure 401 {object} auth.ErrorResponse
+// @Failure 403 {object} QueueErrorResponse
+// @Failure 500 {object} QueueErrorResponse
+// @Failure 503 {object} auth.ErrorResponse
+// @Router /operator/branches/{branchId}/queues/{queueId}/tickets [get]
+func (h Handler) getOperatorQueueByQueue(c *gin.Context) {
+	if h.repository == nil {
+		writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Queues are temporarily unavailable")
+		return
+	}
+	branchID, ok := parsePathUUID(c, "branchID")
+	if !ok {
+		return
+	}
+	queueID, ok := parsePathUUID(c, "queueID")
+	if !ok {
+		return
+	}
+	actor, _ := auth.ActorFromContext(c)
+	detail, err := h.repository.GetOperatorQueueByQueue(c.Request.Context(), actor.ID, branchID, queueID)
+	if err != nil {
+		operatorError(c, err)
+		return
+	}
+	response := OperatorQueueDetailResponse{Queue: operatorQueueResponse(detail.Queue), Waiting: make([]OperatorTicketResponse, 0, len(detail.Waiting))}
+	for _, ticket := range detail.Waiting {
+		response.Waiting = append(response.Waiting, operatorTicketResponse(ticket))
+	}
+	if detail.Current != nil {
+		current := operatorTicketResponse(*detail.Current)
+		response.Current = &current
+	}
+	c.JSON(http.StatusOK, response)
+}
+
 // callNext godoc
 // @Summary Call the next waiting ticket
 // @Tags operator
@@ -262,7 +315,46 @@ func (h Handler) callNext(c *gin.Context) {
 		return
 	}
 	actor, _ := auth.ActorFromContext(c)
-	ticket, found, err := h.repository.CallNext(c.Request.Context(), CallNextInput{OperatorID: actor.ID, BranchID: branchID, ServiceID: serviceID})
+	h.callNextWith(c, CallNextInput{OperatorID: actor.ID, BranchID: branchID, ServiceID: serviceID})
+}
+
+// callNextByQueue claims the oldest waiting ticket on a specific assigned queue.
+// callNextByQueue godoc
+// @Summary Call the next waiting ticket on a specific queue
+// @Tags operator
+// @ID postOperatorQueueCallNext
+// @Produce json
+// @Param branchId path string true "Branch ID" format(uuid)
+// @Param queueId path string true "Queue ID" format(uuid)
+// @Security BearerAuth
+// @Success 200 {object} OperatorTicketResponse
+// @Success 204 "No waiting ticket"
+// @Failure 400 {object} QueueErrorResponse
+// @Failure 401 {object} auth.ErrorResponse
+// @Failure 403 {object} QueueErrorResponse
+// @Failure 409 {object} QueueErrorResponse
+// @Failure 500 {object} QueueErrorResponse
+// @Failure 503 {object} auth.ErrorResponse
+// @Router /operator/branches/{branchId}/queues/{queueId}/call-next [post]
+func (h Handler) callNextByQueue(c *gin.Context) {
+	if h.repository == nil {
+		writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Queues are temporarily unavailable")
+		return
+	}
+	branchID, ok := parsePathUUID(c, "branchID")
+	if !ok {
+		return
+	}
+	queueID, ok := parsePathUUID(c, "queueID")
+	if !ok {
+		return
+	}
+	actor, _ := auth.ActorFromContext(c)
+	h.callNextWith(c, CallNextInput{OperatorID: actor.ID, BranchID: branchID, QueueID: queueID})
+}
+
+func (h Handler) callNextWith(c *gin.Context, input CallNextInput) {
+	ticket, found, err := h.repository.CallNext(c.Request.Context(), input)
 	if err != nil {
 		operatorError(c, err)
 		return
@@ -370,7 +462,8 @@ func operatorQueueResponse(q OperatorQueue) OperatorQueueResponse {
 
 func operatorTicketResponse(t Ticket) OperatorTicketResponse {
 	return OperatorTicketResponse{ID: t.ID, TicketNumber: t.TicketNumber, Status: t.Status,
-		BusinessDate: t.BusinessDate.Format("2006-01-02"), JoinedAt: t.JoinedAt}
+		BusinessDate: t.BusinessDate.Format("2006-01-02"), JoinedAt: t.JoinedAt,
+		QueueID: t.QueueID, QueueName: t.QueueName}
 }
 
 func operatorError(c *gin.Context, err error) {

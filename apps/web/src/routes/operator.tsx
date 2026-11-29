@@ -27,8 +27,8 @@ import {
 
 type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
-function queueKey(queue: { branchId: string; serviceId: string }) {
-  return `${queue.branchId}:${queue.serviceId}`
+function queueKey(queue: { branchId: string; queueId: string }) {
+  return `${queue.branchId}:${queue.queueId}`
 }
 
 export const Route = createFileRoute('/operator')({
@@ -54,7 +54,7 @@ function OperatorPage() {
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
   const multipleQueues = (queues.data?.length ?? 0) > 1
   const queue = useQuery(
-    operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.serviceId ?? ''),
+    operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
   )
   const handoffCandidates = useQuery(handoffCandidatesOptions(user.id, handoffTicketID))
 
@@ -75,7 +75,7 @@ function OperatorPage() {
     mutationFn: async (action: Action) => {
       if (!selected) throw new Error('Choose a queue first.')
       if (action === 'call-next')
-        return callNext({ data: { branchId: selected.branchId, serviceId: selected.serviceId } })
+        return callNext({ data: { branchId: selected.branchId, queueId: selected.queueId } })
       if (!queue.data?.current) throw new Error('Refresh the queue to see your current ticket.')
       return updateOperatorTicket({ data: { action, ticketId: queue.data.current.id } })
     },

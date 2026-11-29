@@ -4,14 +4,24 @@ import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
+import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
 import { PageHeading } from '@/components/page-heading'
 import { getCurrentUser } from '@/lib/auth'
 import {
+  assignableOperatorsOptions,
+  createManagedCounter,
+  createManagedQueue,
   createManagedService,
   type ManagedService,
   managedBranchesOptions,
+  managedBranchQueuesOptions,
+  managedCountersOptions,
   managedServicesOptions,
+  setCounterAssignments,
+  setQueueAssignments,
+  updateManagedCounter,
+  updateManagedQueue,
   updateManagedService,
 } from '@/lib/manager'
 
@@ -32,9 +42,14 @@ function ManagerPage() {
   const [selectedBranchID, setSelectedBranchID] = useState('')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const [queueNotice, setQueueNotice] = useState('')
+  const [queueError, setQueueError] = useState('')
   const branchID = selectedBranchID || branches.data?.[0]?.id || ''
   const selectedBranch = branches.data?.find((branch) => branch.id === branchID)
   const services = useQuery(managedServicesOptions(branchID))
+  const queues = useQuery(managedBranchQueuesOptions(branchID))
+  const counters = useQuery(managedCountersOptions(branchID))
+  const operators = useQuery(assignableOperatorsOptions(branchID))
 
   const save = useMutation({
     mutationFn: async (run: () => Promise<unknown>) => run(),
@@ -50,6 +65,24 @@ function ManagerPage() {
     },
     onError: (cause) =>
       setError(cause instanceof Error ? cause.message : 'Could not save the service catalog.'),
+  })
+
+  const queueCounterSave = useMutation({
+    mutationFn: async (run: () => Promise<unknown>) => run(),
+    onMutate: () => {
+      setQueueNotice('')
+      setQueueError('')
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['manager', branchID, 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: managedCountersOptions(branchID).queryKey }),
+        queryClient.invalidateQueries({ queryKey: assignableOperatorsOptions(branchID).queryKey }),
+      ])
+      setQueueNotice('Queue and counter configuration saved.')
+    },
+    onError: (cause) =>
+      setQueueError(cause instanceof Error ? cause.message : 'Could not save queue configuration.'),
   })
 
   function updateService(service: ManagedService, name: string, active: boolean) {
@@ -124,6 +157,57 @@ function ManagerPage() {
               save.mutate(() => createManagedService({ data: { branchId: branchID, name } }))
             }
             onUpdate={updateService}
+            services={services.data ?? []}
+          />
+        ) : null}
+
+        {branchID && !services.isPending && !services.isError ? (
+          <ManagerQueuesCounters
+            branchName={selectedBranch?.name ?? 'this branch'}
+            busy={queueCounterSave.isPending}
+            counters={counters.data ?? []}
+            error={queueError}
+            notice={queueNotice}
+            onCreateCounter={(name) =>
+              queueCounterSave.mutate(() =>
+                createManagedCounter({ data: { branchId: branchID, name } }),
+              )
+            }
+            onCreateQueue={(serviceId, name) =>
+              queueCounterSave.mutate(() =>
+                createManagedQueue({ data: { branchId: branchID, serviceId, name } }),
+              )
+            }
+            onSetCounterAssignments={(counter, queueIds, operatorIds) =>
+              queueCounterSave.mutate(() =>
+                setCounterAssignments({
+                  data: { branchId: branchID, counterId: counter.id, queueIds, operatorIds },
+                }),
+              )
+            }
+            onSetQueueOperators={(queue, operatorIds) =>
+              queueCounterSave.mutate(() =>
+                setQueueAssignments({
+                  data: { branchId: branchID, queueId: queue.id, operatorIds },
+                }),
+              )
+            }
+            onUpdateCounter={(counter, name, active) =>
+              queueCounterSave.mutate(() =>
+                updateManagedCounter({
+                  data: { branchId: branchID, counterId: counter.id, name, active },
+                }),
+              )
+            }
+            onUpdateQueue={(queue, name, active) =>
+              queueCounterSave.mutate(() =>
+                updateManagedQueue({
+                  data: { branchId: branchID, queueId: queue.id, name, active },
+                }),
+              )
+            }
+            operators={operators.data ?? []}
+            queues={queues.data ?? []}
             services={services.data ?? []}
           />
         ) : null}

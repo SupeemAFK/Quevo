@@ -11,7 +11,7 @@ type Props = {
 }
 
 function keyFor(queue: QueueOption) {
-  return `${queue.branchId}:${queue.serviceId}`
+  return `${queue.branchId}:${queue.queueId}`
 }
 
 export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }: Props) {
@@ -38,14 +38,14 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
         >
           {queues.map((queue) => (
             <option key={keyFor(queue)} value={keyFor(queue)}>
-              {queue.serviceName} · {queue.branchName}
+              {queue.serviceName} · {queue.queueName} · {queue.branchName}
             </option>
           ))}
         </select>
       </div>
 
       <nav aria-label="Assigned queues" className="hidden min-w-0 lg:block">
-        <h2 className="mb-3 text-base font-semibold">Assigned services</h2>
+        <h2 className="mb-3 text-base font-semibold">Assigned queues</h2>
         <ul className="divide-y border-y">
           {queues.map((queue) => {
             const active = selectedQueueKey === keyFor(queue)
@@ -70,7 +70,7 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
                   <span className="flex items-center justify-between gap-2 truncate">
                     <span className="flex items-center gap-2 truncate">
                       <Layers3 aria-hidden="true" className="shrink-0" size={16} />
-                      {queue.serviceName}
+                      {queue.serviceName} · {queue.queueName}
                     </span>
                     {active ? (
                       <Check aria-hidden="true" className="shrink-0 text-brand-green" size={16} />

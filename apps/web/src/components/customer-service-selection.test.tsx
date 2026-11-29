@@ -30,6 +30,7 @@ const generalService: Service = {
   branchId: 'branch-1',
   branchName: 'Demo Branch',
   name: 'General Service',
+  queues: [{ id: 'q1', name: 'Main queue' }],
 }
 
 const passportService: Service = {
@@ -37,6 +38,20 @@ const passportService: Service = {
   branchId: 'branch-2',
   branchName: 'City Branch',
   name: 'Passport Service',
+  queues: [{ id: 'q2', name: 'Main queue' }],
+}
+
+const multiQueueService: Service = {
+  ...generalService,
+  queues: [
+    { id: 'q1', name: 'Main queue' },
+    { id: 'q3', name: 'Priority queue' },
+  ],
+}
+
+const queuelessService: Service = {
+  ...generalService,
+  queues: [],
 }
 
 const activeTicket: ActiveTicket = {
@@ -46,6 +61,8 @@ const activeTicket: ActiveTicket = {
   businessDate: '2026-11-23',
   joinedAt: '2026-11-23T10:00:00Z',
   serviceId: 'service-1',
+  queueId: 'q1',
+  queueName: 'Main queue',
   serviceName: 'General Service',
   status: 'WAITING',
   ticketNumber: '12',
@@ -79,7 +96,7 @@ describe('CustomerServiceSelection', () => {
     expect(screen.getByRole('button', { name: 'Join queue' })).toHaveFocus()
     await user.keyboard('{Enter}')
 
-    expect(onJoin).toHaveBeenCalledWith(generalService)
+    expect(onJoin).toHaveBeenCalledWith({ service: generalService, queueId: 'q1' })
   })
 
   it('offers multiple services as keyboard-operable radio choices', async () => {
@@ -104,7 +121,27 @@ describe('CustomerServiceSelection', () => {
     expect(screen.getByRole('button', { name: 'Join queue' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
 
-    expect(onJoin).toHaveBeenCalledWith(passportService)
+    expect(onJoin).toHaveBeenCalledWith({ service: passportService, queueId: 'q2' })
+  })
+
+  it('sends the selected queue with the join request', async () => {
+    const user = userEvent.setup()
+    const onJoin = vi.fn()
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={onJoin}
+        services={[multiQueueService]}
+      />,
+    )
+
+    expect(screen.getByRole('radio', { name: /Main queue/ })).toBeChecked()
+    await user.click(screen.getByRole('radio', { name: 'Priority queue' }))
+    await user.click(screen.getByRole('button', { name: 'Join queue' }))
+
+    expect(onJoin).toHaveBeenCalledWith({ service: multiQueueService, queueId: 'q3' })
   })
 
   it('explains that a service must be chosen before the join action is available', () => {
@@ -136,6 +173,21 @@ describe('CustomerServiceSelection', () => {
     expect(
       screen.getByText('No active services are available right now. Check again later.'),
     ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
+  })
+
+  it('does not allow joining a service without an active queue', () => {
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={vi.fn()}
+        services={[queuelessService]}
+      />,
+    )
+
+    expect(screen.getByText('This service has no active queues right now.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   })
 
@@ -179,7 +231,7 @@ describe('CustomerServiceSelection', () => {
     expect(screen.getByRole('link', { name: /View ticket 12/ })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
 
-    expect(onJoin).toHaveBeenCalledWith(generalService)
+    expect(onJoin).toHaveBeenCalledWith({ service: generalService, queueId: 'q1' })
   })
 
   it('allows joining today while keeping a previous-day ticket available', async () => {
@@ -199,7 +251,7 @@ describe('CustomerServiceSelection', () => {
     expect(screen.getByRole('button', { name: 'Join queue' })).toBeEnabled()
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
 
-    expect(onJoin).toHaveBeenCalledWith(generalService)
+    expect(onJoin).toHaveBeenCalledWith({ service: generalService, queueId: 'q1' })
   })
 
   it('guards against rapid duplicate join events before the pending state rerenders', async () => {

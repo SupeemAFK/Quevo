@@ -69,3 +69,76 @@ test('a customer cannot reach the branch manager workspace', async ({ page }) =>
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('heading', { name: 'Branch setup' })).toHaveCount(0)
 })
+
+test('customers join the selected queue and operators finish assigned work after revocation', async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const serviceName = `E2E Multi Queue ${Date.now()}`
+  const queueName = `E2E Priority ${Date.now()}`
+
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  await expect(page.getByRole('heading', { name: 'Branch setup' })).toBeVisible()
+  await page.getByLabel('New service name').fill(serviceName)
+  await page.getByRole('button', { name: 'Add service' }).click()
+
+  const queueRegion = page.getByRole('region', { name: `Queues for ${serviceName}` })
+  await expect(queueRegion).toBeVisible()
+  await queueRegion.getByLabel(`New queue name for ${serviceName}`).fill(queueName)
+  await queueRegion.getByRole('button', { name: 'Add queue' }).click()
+  const queueRow = queueRegion.locator('li', { hasText: queueName })
+  await expect(queueRow).toBeVisible()
+  await queueRow.getByRole('button', { name: /Operators \(/ }).click()
+  await queueRow.getByRole('checkbox', { name: 'Demo Operator' }).check()
+  await queueRow.getByRole('button', { name: 'Save operators' }).click()
+
+  const customerPage = await browser.newPage()
+  await signIn(customerPage, 'customer@quevo.local', customerPassword)
+  await customerPage.goto('/customer')
+  await customerPage.getByRole('radio', { name: serviceName }).check()
+  const selectedQueue = customerPage.getByRole('radio', { name: new RegExp(queueName) })
+  await expect(selectedQueue).toBeVisible()
+  await selectedQueue.check()
+  await expect(selectedQueue).toBeChecked()
+  await customerPage.getByRole('button', { name: 'Join queue' }).click()
+  await expect(customerPage.getByTestId('ticket-number')).toHaveText('1')
+
+  const operatorPage = await browser.newPage()
+  await signIn(operatorPage, 'operator@quevo.local', process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
+  await operatorPage.goto('/operator')
+  const assignedQueues = operatorPage.getByRole('navigation', { name: 'Assigned queues' })
+  await expect(assignedQueues).toBeVisible()
+  const assignedQueue = assignedQueues.getByRole('button', {
+    name: new RegExp(`${serviceName} · ${queueName}`),
+  })
+  await assignedQueue.click()
+  await expect(operatorPage.getByText('Ticket 1', { exact: true })).toBeVisible()
+  await operatorPage.getByRole('button', { name: 'Call next' }).click()
+  await expect(operatorPage.getByTestId('operator-current-ticket')).toHaveText('1')
+
+  await page.goto('/manager')
+  const revokedRow = page
+    .getByRole('region', { name: `Queues for ${serviceName}` })
+    .locator('li', { hasText: queueName })
+  await revokedRow.getByRole('button', { name: /Operators \(1\)/ }).click()
+  await revokedRow.getByRole('checkbox', { name: 'Demo Operator' }).uncheck()
+  await revokedRow.getByRole('button', { name: 'Save operators' }).click()
+
+  await operatorPage.reload()
+  await operatorPage
+    .getByRole('navigation', { name: 'Assigned queues' })
+    .getByRole('button', { name: new RegExp(`${serviceName} · ${queueName}`) })
+    .click()
+  await expect(operatorPage.getByTestId('operator-current-ticket')).toHaveText('1')
+  await expect(operatorPage.getByRole('button', { name: 'Call next' })).toHaveCount(0)
+  await expect(operatorPage.getByRole('heading', { name: 'Waiting list' })).toHaveCount(0)
+  await operatorPage.getByRole('button', { name: 'Start service' }).click()
+  await expect(operatorPage.getByText('In service', { exact: true })).toBeVisible()
+  await operatorPage.getByRole('button', { name: 'Complete service' }).click()
+  await expect(operatorPage.getByText('Service completed.')).toBeVisible()
+
+  await customerPage.close()
+  await operatorPage.close()
+})

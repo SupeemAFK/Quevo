@@ -50,6 +50,8 @@ func SeedDemo(ctx context.Context, db *gorm.DB, credentials SeedCredentials, del
 			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, timezone = EXCLUDED.timezone`, []any{DemoBranchID}, nil},
 		{`INSERT INTO services (id, branch_id, name, active) VALUES (?, ?, 'General Service', true)
 			ON CONFLICT (id) DO UPDATE SET branch_id = EXCLUDED.branch_id, name = EXCLUDED.name, active = EXCLUDED.active`, []any{DemoServiceID, DemoBranchID}, nil},
+		{`INSERT INTO service_queues (id, branch_id, service_id, name, active)
+			SELECT id, branch_id, id, 'Main queue', active FROM services WHERE id = ? ON CONFLICT (id) DO NOTHING`, []any{DemoServiceID}, nil},
 		{`INSERT INTO users (id, role, display_name, email, password_hash)
 			VALUES (?, 'CUSTOMER', 'Demo Customer', ?, ?)
 			ON CONFLICT (id) DO NOTHING`, []any{DemoCustomerID, DemoCustomerEmail, credentials.CustomerPasswordHash}, &accounts.Customer},
