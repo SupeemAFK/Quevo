@@ -11,11 +11,12 @@
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS no_show_at TIMESTAMPTZ;
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
 
-ALTER TABLE tickets DROP CONSTRAINT tickets_status_check;
+ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_status_check;
 ALTER TABLE tickets ADD CONSTRAINT tickets_status_check
     CHECK (status IN ('WAITING', 'PENDING', 'OPERATING', 'COMPLETED', 'SKIPPED', 'NO_SHOW', 'CANCELLED'));
 
-ALTER TABLE tickets DROP CONSTRAINT tickets_check;
+ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_check;
+ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_lifecycle_check;
 ALTER TABLE tickets ADD CONSTRAINT tickets_check CHECK (
     (status = 'WAITING' AND called_at IS NULL AND started_at IS NULL AND completed_at IS NULL AND skipped_at IS NULL AND no_show_at IS NULL AND cancelled_at IS NULL AND assigned_operator_id IS NULL)
     OR (status = 'PENDING' AND called_at IS NOT NULL AND started_at IS NULL AND completed_at IS NULL AND skipped_at IS NULL AND no_show_at IS NULL AND cancelled_at IS NULL AND assigned_operator_id IS NOT NULL)
@@ -26,7 +27,7 @@ ALTER TABLE tickets ADD CONSTRAINT tickets_check CHECK (
     OR (status = 'CANCELLED' AND called_at IS NULL AND started_at IS NULL AND completed_at IS NULL AND skipped_at IS NULL AND no_show_at IS NULL AND cancelled_at IS NOT NULL AND assigned_operator_id IS NULL)
 );
 
-CREATE TABLE ticket_events (
+CREATE TABLE IF NOT EXISTS ticket_events (
     id UUID PRIMARY KEY,
     ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE RESTRICT,
     from_status TEXT,
@@ -34,4 +35,4 @@ CREATE TABLE ticket_events (
     actor_id UUID REFERENCES users(id) ON DELETE RESTRICT,
     occurred_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX ticket_events_ticket_time_idx ON ticket_events (ticket_id, occurred_at, id);
+CREATE INDEX IF NOT EXISTS ticket_events_ticket_time_idx ON ticket_events (ticket_id, occurred_at, id);
