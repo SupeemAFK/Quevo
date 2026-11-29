@@ -54,7 +54,7 @@ describe('ManagerQueuesCounters', () => {
     await user.click(screen.getAllByRole('button', { name: 'Rename' })[1])
     expect(onUpdateQueue).toHaveBeenCalledWith(queues[1], 'Express', true)
 
-    await user.click(screen.getAllByRole('button', { name: 'Pause queue', exact: false })[1])
+    await user.click(screen.getAllByRole('button', { name: 'Pause queue' })[1])
     expect(onUpdateQueue).toHaveBeenCalledWith(queues[1], 'Priority', false)
 
     // Priority already has op-1 assigned.
