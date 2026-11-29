@@ -279,10 +279,10 @@ The API derives the role from the authenticated account. It checks service autho
 | PENDING | OPERATING | Assigned operator starts service after customer arrival. | Set started_at. |
 | OPERATING | COMPLETED | Assigned operator completes service. | Set completed_at. |
 | PENDING | SKIPPED | Assigned operator skips the called customer. | Set skipped_at. |
-| WAITING | CANCELLED (future) | Customer cancels their own ticket, if the later-sprint cancellation policy permits it. | Proposed cancelled_at; policy needs approval. |
+| WAITING | CANCELLED | Authenticated owner cancels their own WAITING ticket within the same queue and business date; another customer's ticket is reported as not found. | Set cancelled_at atomically. The number stays consumed and the customer may join again. |
 | PENDING | NO_SHOW (future) | Authorized operator records no-show under an approved later-sprint policy. | Proposed no_show_at; timing and rejoin behavior need approval. |
 
-WAITING, PENDING, and OPERATING are the proposed active states for duplicate-customer and active-operator rules. COMPLETED and SKIPPED are terminal in the Sprint 1 model. Theme 9 explicitly places cancellation/no-show handling in later sprints but does not define these exact transitions. The two future transitions above are Quevo proposals and must be approved before implementation. No other transition is accepted in the Sprint 1 model.
+WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, and CANCELLED are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. Theme 9 places no-show handling in a later sprint; its transition remains a proposal. No other transition is accepted.
 
 The Lab 7 handoff is an assignment-only operation, not a ticket state transition. It is allowed only from PENDING or OPERATING by the current assignee. It changes the assigned operator, records the handoff, and preserves customer, service, ticket number, status, and lifecycle timestamps.
 
@@ -346,7 +346,7 @@ erDiagram
     timestamp started_at
     timestamp completed_at
     timestamp skipped_at
-    timestamp cancelled_at  "future proposal"
+    timestamp cancelled_at
     timestamp no_show_at  "future proposal"
   }
   TICKET_HANDOFF {
@@ -385,7 +385,7 @@ This ER diagram is conceptual. Exact PostgreSQL types, email format, indexes, an
 | One operator authorization per service. | Unique operator_id and service_id pair in OperatorService. |
 | One queue-number counter per branch/service/business date. | Primary or unique key across branch_id, service_id, business_date. |
 | Ticket number is unique in its agreed branch/service/date scope. | Unique constraint across branch_id, service_id, business_date, ticket_number. |
-| Only Sprint 1 ticket states persist. | CHECK constraint for WAITING, PENDING, OPERATING, COMPLETED, SKIPPED. Add CANCELLED or NO_SHOW only in a reviewed migration after their policies are approved. |
+| Only reviewed ticket states persist. | CHECK constraint for WAITING, PENDING, OPERATING, COMPLETED, SKIPPED, CANCELLED. Add NO_SHOW only in a reviewed migration after its policy is approved. |
 | A customer has at most one active ticket in a queue. | Partial unique index across customer_id, branch_id, service_id, business_date for active statuses. |
 | An operator has at most one active assigned ticket. | Partial unique index on assigned_operator_id for PENDING and OPERATING tickets. |
 | Queue reads are efficient and FIFO. | Index on branch_id, service_id, business_date, status, joined_at, id. |
@@ -393,7 +393,7 @@ This ER diagram is conceptual. Exact PostgreSQL types, email format, indexes, an
 
 Use foreign keys to preserve ticket ownership, service/branch consistency, session/user links, and operator/service permissions. Prefer RESTRICT for deleting branches, services, or users referenced by historical tickets. Do not cascade-delete queue history.
 
-A state/timestamp check should require called_at for PENDING and later states, started_at for OPERATING and COMPLETED, completed_at for COMPLETED, and skipped_at for SKIPPED. These checks supplement API validation; they do not replace transition-specific authorization.
+A state/timestamp check should require called_at for PENDING and later states, started_at for OPERATING and COMPLETED, completed_at for COMPLETED, skipped_at for SKIPPED, and cancelled_at for CANCELLED. These checks supplement API validation; they do not replace transition-specific authorization.
 
 ### 10.2 Queue join transaction
 
@@ -513,6 +513,6 @@ Authentication unit/provider-contract tests and PostgreSQL integration tests cov
 | Service discovery and queue join | FR-004–FR-006, FR-014, FR-016; BR-002–BR-005, BR-012; NFR-001, NFR-004–NFR-006; F-002–F-004, F-009 |
 | Ticket reads and operator views | FR-007–FR-008, FR-017; BR-006, BR-010, BR-012; NFR-002–NFR-006; F-004–F-005 |
 | Ticket claim and Sprint 1 transitions | FR-009–FR-016; BR-001, BR-005–BR-012; NFR-001–NFR-002, NFR-006; F-006–F-009 |
-| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Exact cancellation/no-show policies, priority applicability, and summary measures remain open. |
+| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) is implemented. No-show timing, priority applicability, and summary measures remain open. |
 | Proposed future product scope | FR-018–FR-019, FR-023–FR-024; F-010–F-011, F-015, F-017. These are not stated rubric requirements. |
 | Build, contract, tests, and deployment design | NFR-007 and D1 Part C; actual GCP setup belongs to Lab 5. |

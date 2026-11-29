@@ -63,6 +63,24 @@ export const joinQueue = createServerFn({ method: 'POST' })
     return ticket
   })
 
+export const cancelCustomerTicket = createServerFn({ method: 'POST' })
+  .validator((ticketId: string) => ticketId)
+  .handler(async ({ data: ticketId }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data: ticket, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/tickets/{ticketId}/cancel',
+      {
+        params: { path: { ticketId } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+
+    if (response.status === 404) throw new Error('The ticket could not be found.')
+    if (response.status === 409) throw new Error('This ticket can no longer be cancelled.')
+    if (!response.ok || !ticket) throw new Error('Could not cancel your ticket. Please try again.')
+    return ticket
+  })
+
 export const getCustomerTicket = createServerFn({ method: 'GET' })
   .validator((ticketId: string) => ticketId)
   .handler(async ({ data: ticketId }) => {

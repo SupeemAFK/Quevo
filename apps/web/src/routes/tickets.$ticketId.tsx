@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { ArrowLeft, RefreshCw, Ticket } from 'lucide-react'
 import { useState } from 'react'
@@ -8,7 +8,11 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
-import { customerTicketOptions } from '@/lib/customer-queue'
+import {
+  cancelCustomerTicket,
+  customerQueueOptions,
+  customerTicketOptions,
+} from '@/lib/customer-queue'
 
 export const Route = createFileRoute('/tickets/$ticketId')({
   component: CustomerTicketPage,
@@ -31,6 +35,16 @@ function CustomerTicketPage() {
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   })
+  const queryClient = useQueryClient()
+  const cancelMutation = useMutation({
+    mutationFn: (id: string) => cancelCustomerTicket({ data: id }),
+    onSuccess: async (cancelled) => {
+      queryClient.setQueryData(customerTicketOptions(user.id, cancelled.id).queryKey, cancelled)
+      setFeedback({ message: 'Ticket cancelled.', kind: 'success' })
+      await queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
+    },
+  })
+  const ticket = ticketQuery.data
 
   async function refreshStatus() {
     if (ticketQuery.isFetching) return
@@ -65,12 +79,20 @@ function CustomerTicketPage() {
 
         {ticketQuery.isPending ? (
           <LoadingMessage>Loading your ticket…</LoadingMessage>
-        ) : ticketQuery.data ? (
+        ) : ticket ? (
           <CustomerTicketDetails
+            cancelError={cancelMutation.error?.message ?? ''}
+            cancelling={cancelMutation.isPending}
             feedback={feedback}
+            onCancel={() => {
+              if (cancelMutation.isPending) return
+              cancelMutation.reset()
+              setFeedback(null)
+              cancelMutation.mutate(ticket.id)
+            }}
             onRefresh={() => void refreshStatus()}
             refreshing={ticketQuery.isFetching}
-            ticket={ticketQuery.data}
+            ticket={ticket}
           />
         ) : ticketQuery.isError ? (
           <div className="my-6 space-y-4">
