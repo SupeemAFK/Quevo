@@ -26,6 +26,8 @@ export default async function globalSetup() {
   }
 
   try {
+    const apiPort = process.env.QUEVO_E2E_API_PORT ?? '8080'
+    const webPort = process.env.QUEVO_E2E_WEB_PORT ?? '3000'
     const postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withDatabase('quevo_e2e')
       .withUsername('quevo')
@@ -36,7 +38,7 @@ export default async function globalSetup() {
 
     const apiEnv = {
       ...process.env,
-      PORT: '8080',
+      PORT: apiPort,
       DATABASE_URL: databaseURL,
     }
 
@@ -91,18 +93,18 @@ export default async function globalSetup() {
     })
 
     api = startProcess(apiBinary, [], apiEnv, apiRoot)
-    await waitFor('http://127.0.0.1:8080/api/v1/health', api, 'Go API')
+    await waitFor(`http://127.0.0.1:${apiPort}/api/v1/health`, api, 'Go API')
 
     web = startProcess(
       'bun',
-      ['--bun', 'x', 'vite', 'dev', '--port', '3000', '--host', '0.0.0.0'],
+      ['--bun', 'x', 'vite', 'dev', '--port', webPort, '--host', '0.0.0.0'],
       {
         ...process.env,
-        API_BASE_URL: 'http://127.0.0.1:8080',
+        API_BASE_URL: `http://127.0.0.1:${apiPort}`,
       },
       webRoot,
     )
-    await waitFor('http://127.0.0.1:3000', web, 'web app')
+    await waitFor(`http://127.0.0.1:${webPort}`, web, 'web app')
     process.env.QUEVO_E2E_CUSTOMER_PASSWORD = customerPassword
     process.env.QUEVO_E2E_OPERATOR_PASSWORD = operatorPassword
     process.env.QUEVO_E2E_MANAGER_PASSWORD = managerPassword

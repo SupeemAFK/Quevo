@@ -16,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { getCurrentUser } from '@/lib/auth'
+import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
   callNext,
   handoffCandidatesOptions,
@@ -24,6 +25,8 @@ import {
   operatorQueuesOptions,
   updateOperatorTicket,
 } from '@/lib/operator-queue'
+import { applyOperatorQueueMutation } from '@/lib/operator-queue-state'
+import { usePageActivity } from '@/lib/use-page-activity'
 
 type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
@@ -44,7 +47,11 @@ export const Route = createFileRoute('/operator')({
 function OperatorPage() {
   const { user } = Route.useRouteContext()
   const queryClient = useQueryClient()
-  const queues = useQuery(operatorQueuesOptions(user.id))
+  const pageActive = usePageActivity()
+  const queues = useQuery({
+    ...operatorQueuesOptions(user.id),
+    ...automaticRefreshOptions(pageActive),
+  })
   const [selectedQueueID, setSelectedQueueID] = useState('')
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
@@ -53,9 +60,10 @@ function OperatorPage() {
   const selected =
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
   const multipleQueues = (queues.data?.length ?? 0) > 1
-  const queue = useQuery(
-    operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
-  )
+  const queue = useQuery({
+    ...operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
+    ...automaticRefreshOptions(pageActive),
+  })
   const handoffCandidates = useQuery(handoffCandidatesOptions(user.id, handoffTicketID))
 
   async function refresh() {
@@ -71,6 +79,11 @@ function OperatorPage() {
     }
   }
 
+  function refreshInBackground() {
+    void queryClient.invalidateQueries({ queryKey: operatorQueuesOptions(user.id).queryKey })
+    void queryClient.invalidateQueries({ queryKey: ['operator', user.id, 'queue'] })
+  }
+
   const command = useMutation({
     mutationFn: async (action: Action) => {
       if (!selected) throw new Error('Choose a queue first.')
@@ -80,8 +93,27 @@ function OperatorPage() {
       return updateOperatorTicket({ data: { action, ticketId: queue.data.current.id } })
     },
     onMutate: () => setMessage(''),
-    onSuccess: async (ticket, action) => {
-      await refresh()
+    onSuccess: (ticket, action) => {
+      if (selected) {
+        const detailKey = operatorQueueOptions(
+          user.id,
+          selected.branchId,
+          selected.queueId,
+        ).queryKey
+        queryClient.setQueryData(detailKey, (current) =>
+          applyOperatorQueueMutation(current, ticket, action),
+        )
+        if (action === 'call-next' && ticket) {
+          queryClient.setQueryData(operatorQueuesOptions(user.id).queryKey, (current) =>
+            current?.map((item) =>
+              queueKey(item) === queueKey(selected)
+                ? { ...item, waitingCount: Math.max(0, (item.waitingCount ?? 0) - 1) }
+                : item,
+            ),
+          )
+        }
+      }
+      refreshInBackground()
       setMessage(
         action === 'call-next'
           ? ticket
@@ -96,8 +128,8 @@ function OperatorPage() {
                 : 'Ticket marked no-show.',
       )
     },
-    onError: async () => {
-      await refresh()
+    onError: () => {
+      refreshInBackground()
     },
   })
 
@@ -153,11 +185,19 @@ function OperatorPage() {
           </p>
         </header>
 
+        {queues.isRefetchError ? (
+          <FeedbackMessage kind="error">
+            Could not sync your assigned queues. Showing the last saved view; use Refresh to retry.
+          </FeedbackMessage>
+        ) : null}
+
         {queues.isPending ? (
           <LoadingMessage>Loading your queues…</LoadingMessage>
-        ) : queues.isError ? (
+        ) : queues.data === undefined ? (
           <div className="space-y-4">
-            <FeedbackMessage kind="error">{queues.error.message}</FeedbackMessage>
+            <FeedbackMessage kind="error">
+              {queues.error?.message ?? 'Could not load your queues. Please try again.'}
+            </FeedbackMessage>
             <Button
               className="min-h-11 px-4"
               disabled={queues.isFetching}
@@ -204,9 +244,11 @@ function OperatorPage() {
             <div className="min-w-0">
               {queue.isPending ? (
                 <LoadingMessage>Loading queue…</LoadingMessage>
-              ) : queue.isError ? (
+              ) : queue.data === undefined ? (
                 <div className="space-y-4">
-                  <FeedbackMessage kind="error">{queue.error.message}</FeedbackMessage>
+                  <FeedbackMessage kind="error">
+                    {queue.error?.message ?? 'Could not load this queue. Please try again.'}
+                  </FeedbackMessage>
                   <Button
                     className="min-h-11 px-4"
                     disabled={queue.isFetching}
@@ -232,7 +274,11 @@ function OperatorPage() {
                   pendingAction={command.isPending ? (command.variables ?? null) : null}
                   message={message}
                   error={
-                    command.error ? `${command.error.message} Refresh the queue and try again.` : ''
+                    command.error
+                      ? `${command.error.message} Refresh the queue and try again.`
+                      : queue.isRefetchError
+                        ? 'Could not sync the latest queue. Showing the last saved queue; use Refresh to retry.'
+                        : ''
                   }
                   onAction={(action) => command.mutate(action)}
                   onHandoff={() => {

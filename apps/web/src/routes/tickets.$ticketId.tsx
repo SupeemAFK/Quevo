@@ -8,11 +8,13 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
+import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
   cancelCustomerTicket,
   customerQueueOptions,
   customerTicketOptions,
 } from '@/lib/customer-queue'
+import { usePageActivity } from '@/lib/use-page-activity'
 
 export const Route = createFileRoute('/tickets/$ticketId')({
   component: CustomerTicketPage,
@@ -30,10 +32,10 @@ function CustomerTicketPage() {
   const [feedback, setFeedback] = useState<{ message: string; kind: 'success' | 'error' } | null>(
     null,
   )
+  const pageActive = usePageActivity()
   const ticketQuery = useQuery({
     ...customerTicketOptions(user.id, ticketId),
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+    ...automaticRefreshOptions(pageActive),
   })
   const queryClient = useQueryClient()
   const cancelMutation = useMutation({
@@ -83,7 +85,16 @@ function CustomerTicketPage() {
           <CustomerTicketDetails
             cancelError={cancelMutation.error?.message ?? ''}
             cancelling={cancelMutation.isPending}
-            feedback={feedback}
+            feedback={
+              feedback ??
+              (ticketQuery.isRefetchError
+                ? {
+                    message:
+                      'Could not sync the latest status. Showing your last saved ticket; try refreshing again.',
+                    kind: 'error',
+                  }
+                : null)
+            }
             onCancel={() => {
               if (cancelMutation.isPending) return
               cancelMutation.reset()
