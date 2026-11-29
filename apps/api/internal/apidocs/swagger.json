@@ -437,6 +437,9 @@
             },
             "queue.OperatorQueueResponse": {
                 "properties": {
+                    "assignedOnly": {
+                        "type": "boolean"
+                    },
                     "branchId": {
                         "type": "string"
                     },
@@ -543,6 +546,23 @@
                 ],
                 "type": "object"
             },
+            "queue.ServiceQueueResponse": {
+                "properties": {
+                    "id": {
+                        "example": "10000000-0000-4000-8000-000000000002",
+                        "type": "string"
+                    },
+                    "name": {
+                        "example": "Main queue",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "name"
+                ],
+                "type": "object"
+            },
             "queue.ServiceResponse": {
                 "properties": {
                     "branchId": {
@@ -560,13 +580,21 @@
                     "name": {
                         "example": "General Service",
                         "type": "string"
+                    },
+                    "queues": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceQueueResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "required": [
                     "branchId",
                     "branchName",
                     "id",
-                    "name"
+                    "name",
+                    "queues"
                 ],
                 "type": "object"
             },

@@ -12,11 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+type ServiceQueueResponse struct {
+	ID   string `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	Name string `json:"name" binding:"required" example:"Main queue"`
+}
+
 type ServiceResponse struct {
-	ID         string `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
-	BranchID   string `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
-	BranchName string `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
-	Name       string `json:"name" binding:"required" example:"General Service"`
+	ID         string                 `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	BranchID   string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
+	BranchName string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
+	Name       string                 `json:"name" binding:"required" example:"General Service"`
+	Queues     []ServiceQueueResponse `json:"queues" binding:"required"`
 }
 
 type ServicesResponse struct {
@@ -100,7 +106,14 @@ func (h Handler) listServices(c *gin.Context) {
 	}
 	response := ServicesResponse{Items: make([]ServiceResponse, 0, len(services))}
 	for _, service := range services {
-		response.Items = append(response.Items, ServiceResponse(service))
+		item := ServiceResponse{
+			ID: service.ID, BranchID: service.BranchID, BranchName: service.BranchName, Name: service.Name,
+			Queues: make([]ServiceQueueResponse, 0, len(service.Queues)),
+		}
+		for _, queue := range service.Queues {
+			item.Queues = append(item.Queues, ServiceQueueResponse(queue))
+		}
+		response.Items = append(response.Items, item)
 	}
 	c.JSON(http.StatusOK, response)
 }

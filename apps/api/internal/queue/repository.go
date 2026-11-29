@@ -40,6 +40,35 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 	if services == nil {
 		services = []AvailableService{}
 	}
+
+	// Customers can only join active queues on active services. The compatible
+	// main queue is listed first so the default choice stays predictable.
+	var queueRows []struct {
+		ServiceID string `gorm:"column:service_id"`
+		ID        string `gorm:"column:id"`
+		Name      string `gorm:"column:name"`
+	}
+	queueQuery := r.db.WithContext(ctx).
+		Table("service_queues AS q").
+		Select("q.service_id::text AS service_id, q.id::text AS id, q.name").
+		Joins("JOIN services AS s ON s.id = q.service_id AND s.branch_id = q.branch_id").
+		Where("q.active = ? AND s.active = ?", true, true)
+	if branchID != "" {
+		queueQuery = queueQuery.Where("s.branch_id = ?", branchID)
+	}
+	if err := queueQuery.Order("q.service_id, (q.id = q.service_id) DESC, q.name, q.id").Scan(&queueRows).Error; err != nil {
+		return nil, fmt.Errorf("list available service queues: %w", err)
+	}
+	queuesByService := make(map[string][]ServiceQueue, len(services))
+	for _, row := range queueRows {
+		queuesByService[row.ServiceID] = append(queuesByService[row.ServiceID], ServiceQueue{ID: row.ID, Name: row.Name})
+	}
+	for i := range services {
+		services[i].Queues = queuesByService[services[i].ID]
+		if services[i].Queues == nil {
+			services[i].Queues = []ServiceQueue{}
+		}
+	}
 	return services, nil
 }
 

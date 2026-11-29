@@ -18,14 +18,16 @@ import { TicketStatus, ticketStatusLabel } from './ticket-status'
 import { Button } from './ui/button'
 
 type ServiceOption = components['schemas']['queue.ServiceResponse']
+type QueueOption = components['schemas']['queue.ServiceQueueResponse']
 type ActiveTicket = components['schemas']['queue.TicketResponse']
+type JoinSelection = { service: ServiceOption; queueId?: string }
 
 type CustomerServiceSelectionProps = {
   services: ServiceOption[]
   activeTickets: ActiveTicket[]
   joining: boolean
   error: string
-  onJoin: (service: ServiceOption) => void
+  onJoin: (selection: JoinSelection) => void
 }
 
 export function CustomerServiceSelection({
@@ -36,11 +38,15 @@ export function CustomerServiceSelection({
   onJoin,
 }: CustomerServiceSelectionProps) {
   const [selectedServiceID, setSelectedServiceID] = useState('')
+  const [selectedQueueID, setSelectedQueueID] = useState('')
   const [selectionError, setSelectionError] = useState('')
   const joinStartedRef = useRef(false)
   const singleService = services.length === 1 ? services[0] : undefined
   const selectedService =
     services.find((service) => service.id === selectedServiceID) ?? singleService
+  const selectedQueue: QueueOption | undefined =
+    selectedService?.queues.find((queue) => queue.id === selectedQueueID) ??
+    selectedService?.queues[0]
 
   useEffect(() => {
     if (!joining) joinStartedRef.current = false
@@ -55,7 +61,7 @@ export function CustomerServiceSelection({
     }
     setSelectionError('')
     joinStartedRef.current = true
-    onJoin(selectedService)
+    onJoin({ service: selectedService, queueId: selectedQueue?.id })
   }
 
   return (
@@ -178,6 +184,7 @@ export function CustomerServiceSelection({
                         name="service"
                         onChange={() => {
                           setSelectedServiceID(service.id)
+                          setSelectedQueueID('')
                           setSelectionError('')
                         }}
                         type="radio"
@@ -210,6 +217,56 @@ export function CustomerServiceSelection({
               </div>
             </fieldset>
           )}
+
+          {selectedService?.queues && selectedService.queues.length > 1 ? (
+            <fieldset className="space-y-2" disabled={joining}>
+              <legend className="mb-3 text-base font-semibold">Choose a queue</legend>
+              <div className="grid gap-2">
+                {selectedService.queues.map((queue) => {
+                  const selected = selectedQueue?.id === queue.id
+                  return (
+                    <motion.label
+                      className={`flex min-h-14 cursor-pointer items-center gap-4 rounded-lg border bg-card px-4 py-3 transition-[border-color,box-shadow] hover:border-foreground/40 hover:shadow-sm focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring ${selected ? 'border-brand-green shadow-[inset_3px_0_0_var(--brand-green)]' : 'border-border'}`}
+                      htmlFor={`queue-${queue.id}`}
+                      key={queue.id}
+                      layout
+                      transition={{ duration: 0.18, ease: 'easeOut' }}
+                    >
+                      <input
+                        checked={selected}
+                        className="size-5 shrink-0 accent-brand-green"
+                        id={`queue-${queue.id}`}
+                        name="queue"
+                        onChange={() => {
+                          setSelectedQueueID(queue.id)
+                          setSelectionError('')
+                        }}
+                        type="radio"
+                      />
+                      <span className="flex min-w-0 flex-1 items-center gap-2 font-medium">
+                        <Layers3
+                          aria-hidden="true"
+                          className="shrink-0 text-muted-foreground"
+                          size={17}
+                        />
+                        <span className="truncate">{queue.name}</span>
+                      </span>
+                      {selected ? (
+                        <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-green">
+                          <Check aria-hidden="true" size={15} />
+                          Selected
+                        </span>
+                      ) : null}
+                    </motion.label>
+                  )
+                })}
+              </div>
+            </fieldset>
+          ) : selectedQueue ? (
+            <p className="text-sm text-muted-foreground">
+              Queue: <span className="font-medium text-foreground">{selectedQueue.name}</span>
+            </p>
+          ) : null}
 
           {joining ? <LoadingMessage>Joining queue…</LoadingMessage> : null}
           {selectionError ? <FeedbackMessage kind="error">{selectionError}</FeedbackMessage> : null}

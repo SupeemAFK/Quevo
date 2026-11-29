@@ -23,6 +23,7 @@ type OperatorQueue struct {
 	QueueName    string
 	BusinessDate string
 	WaitingCount int64
+	AssignedOnly bool
 }
 
 type OperatorQueueDetail struct {
@@ -56,6 +57,13 @@ const OperatorQueueAuthSQL = `(u.role = 'OPERATOR' AND (
 	OR (q.id = q.service_id AND EXISTS (SELECT 1 FROM operator_services os WHERE os.service_id = q.service_id AND os.operator_id = u.id))
 ))`
 
+// An assigned ticket remains discoverable after its queue/counter grant is
+// revoked or paused. This only exposes the queue holding that operator's own
+// in-flight ticket; call-next still requires OperatorQueueAuthSQL.
+const operatorAssignedTicketSQL = `EXISTS (SELECT 1 FROM tickets t
+	WHERE t.assigned_operator_id = u.id AND t.queue_id = q.id
+	AND t.status IN ('PENDING', 'OPERATING'))`
+
 // ListOperatorQueues returns individual queues assigned to the operator that are
 // active or still have unfinished tickets, so disabling a queue or service never
 // hides work in progress.
@@ -66,16 +74,17 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		q.id::text AS queue_id, q.name AS queue_name,
 		to_char((now() AT TIME ZONE b.timezone)::date, 'YYYY-MM-DD') AS business_date,
 		(SELECT count(*) FROM tickets t WHERE t.branch_id = b.id AND t.queue_id = q.id
-		 AND t.business_date = (now() AT TIME ZONE b.timezone)::date AND t.status = 'WAITING') AS waiting_count
+		 AND t.business_date = (now() AT TIME ZONE b.timezone)::date AND t.status = 'WAITING') AS waiting_count,
+		(NOT (`+OperatorQueueAuthSQL+`)) AS assigned_only
 		FROM service_queues q
 		JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 		JOIN branches b ON b.id = q.branch_id
 		JOIN users u ON u.id = ?
 		WHERE u.role = 'OPERATOR'
-		AND `+OperatorQueueAuthSQL+`
+		AND (`+OperatorQueueAuthSQL+` OR `+operatorAssignedTicketSQL+`)
 		AND (q.active AND s.active OR EXISTS (SELECT 1 FROM tickets t WHERE t.queue_id = q.id
 			AND t.status IN ('WAITING', 'PENDING', 'OPERATING')))
-		ORDER BY b.name, s.name, q.name, q.id`, operatorID).Scan(&queues).Error
+		ORDER BY assigned_only, b.name, s.name, q.name, q.id`, operatorID).Scan(&queues).Error
 	if err != nil {
 		return nil, fmt.Errorf("list operator queues: %w", err)
 	}
@@ -108,17 +117,18 @@ func (r *Repository) GetOperatorQueueByQueue(ctx context.Context, operatorID, br
 	if selected == nil {
 		return OperatorQueueDetail{}, ErrQueueUnauthorized
 	}
-	var waiting []Ticket
-	err = r.db.WithContext(ctx).Table("tickets AS t").
-		Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name").
-		Joins("JOIN service_queues AS q ON q.id = t.queue_id").
-		Where("t.branch_id = ? AND t.queue_id = ? AND t.business_date = ? AND t.status = 'WAITING'", branchID, queueID, selected.BusinessDate).
-		Order("t.joined_at, t.id").Scan(&waiting).Error
-	if err != nil {
-		return OperatorQueueDetail{}, fmt.Errorf("list waiting tickets: %w", err)
-	}
-	if waiting == nil {
-		waiting = []Ticket{}
+	waiting := []Ticket{}
+	// With only an in-flight ticket to fall back on, do not expose the rest of
+	// the queue's work; the operator still needs to finish the assigned ticket.
+	if !selected.AssignedOnly {
+		err = r.db.WithContext(ctx).Table("tickets AS t").
+			Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name").
+			Joins("JOIN service_queues AS q ON q.id = t.queue_id").
+			Where("t.branch_id = ? AND t.queue_id = ? AND t.business_date = ? AND t.status = 'WAITING'", branchID, queueID, selected.BusinessDate).
+			Order("t.joined_at, t.id").Scan(&waiting).Error
+		if err != nil {
+			return OperatorQueueDetail{}, fmt.Errorf("list waiting tickets: %w", err)
+		}
 	}
 	var current Ticket
 	err = r.db.WithContext(ctx).Table("tickets AS t").

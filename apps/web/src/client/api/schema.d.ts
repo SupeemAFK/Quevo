@@ -714,6 +714,7 @@ export interface components {
             waiting: components["schemas"]["queue.OperatorTicketResponse"][];
         };
         "queue.OperatorQueueResponse": {
+            assignedOnly?: boolean;
             branchId: string;
             branchName: string;
             businessDate: string;
@@ -743,6 +744,12 @@ export interface components {
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;
         };
+        "queue.ServiceQueueResponse": {
+            /** @example 10000000-0000-4000-8000-000000000002 */
+            id: string;
+            /** @example Main queue */
+            name: string;
+        };
         "queue.ServiceResponse": {
             /** @example 10000000-0000-4000-8000-000000000001 */
             branchId: string;
@@ -752,6 +759,7 @@ export interface components {
             id: string;
             /** @example General Service */
             name: string;
+            queues: components["schemas"]["queue.ServiceQueueResponse"][];
         };
         "queue.ServicesResponse": {
             items: components["schemas"]["queue.ServiceResponse"][];

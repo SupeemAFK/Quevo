@@ -23,9 +23,15 @@ type Ticket struct {
 	CancelledAt        sql.NullTime
 }
 
+type ServiceQueue struct {
+	ID   string `gorm:"column:id"`
+	Name string `gorm:"column:name"`
+}
+
 type AvailableService struct {
-	ID         string `gorm:"column:id"`
-	BranchID   string `gorm:"column:branch_id"`
-	BranchName string `gorm:"column:branch_name"`
-	Name       string `gorm:"column:name"`
+	ID         string         `gorm:"column:id"`
+	BranchID   string         `gorm:"column:branch_id"`
+	BranchName string         `gorm:"column:branch_name"`
+	Name       string         `gorm:"column:name"`
+	Queues     []ServiceQueue `gorm:"-"`
 }

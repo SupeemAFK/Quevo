@@ -69,6 +69,27 @@ func TestPerQueueOperatorAssignmentPostgres(t *testing.T) {
 		t.Fatalf("created queue missing from listing: %s", queuesResponse.Body.String())
 	}
 
+	// Customer service discovery exposes every active queue, so the browser can
+	// submit a queueId instead of always joining the compatible main queue.
+	servicesResponse := queueAPIRequest(router, http.MethodGet, "/api/v1/services", nil, customer)
+	var available ServicesResponse
+	if servicesResponse.Code != http.StatusOK || json.Unmarshal(servicesResponse.Body.Bytes(), &available) != nil {
+		t.Fatalf("customer service discovery = %d %s", servicesResponse.Code, servicesResponse.Body.String())
+	}
+	var discoveredMain, discoveredPriority bool
+	for _, service := range available.Items {
+		if service.ID != database.DemoServiceID {
+			continue
+		}
+		for _, queue := range service.Queues {
+			discoveredMain = discoveredMain || queue.ID == database.DemoServiceID
+			discoveredPriority = discoveredPriority || queue.ID == priorityID
+		}
+	}
+	if !discoveredMain || !discoveredPriority {
+		t.Fatalf("service queues = %+v; want the main and priority queues", available.Items)
+	}
+
 	// Customer without any grant cannot see the queue list yet; joining the
 	// specific queue works while it is active.
 	join := queueAPIRequest(router, http.MethodPost,
@@ -158,6 +179,36 @@ func TestPerQueueOperatorAssignmentPostgres(t *testing.T) {
 	if revoke.Code != http.StatusNoContent {
 		t.Fatalf("revoke = %d: %s", revoke.Code, revoke.Body.String())
 	}
+
+	// The revoked queue stays discoverable only because this operator still owns
+	// a ticket there. The listing and detail must not reopen queue-wide work.
+	listAfterRevoke := queueAPIRequest(router, http.MethodGet, "/api/v1/operator/queues", nil, operator)
+	var revokedList OperatorQueuesResponse
+	if listAfterRevoke.Code != http.StatusOK || json.Unmarshal(listAfterRevoke.Body.Bytes(), &revokedList) != nil {
+		t.Fatalf("operator queues after revoke = %d %s", listAfterRevoke.Code, listAfterRevoke.Body.String())
+	}
+	var revokedQueue *OperatorQueueResponse
+	for i := range revokedList.Items {
+		if revokedList.Items[i].QueueID == priorityID {
+			revokedQueue = &revokedList.Items[i]
+		}
+	}
+	if revokedQueue == nil || !revokedQueue.AssignedOnly {
+		t.Fatalf("revoked queue listing = %s; want an assigned-only entry for %s", listAfterRevoke.Body.String(), priorityID)
+	}
+	detailAfterRevoke := queueAPIRequest(router, http.MethodGet, operatorPath+"/tickets", nil, operator)
+	var revokedDetail OperatorQueueDetailResponse
+	if detailAfterRevoke.Code != http.StatusOK || json.Unmarshal(detailAfterRevoke.Body.Bytes(), &revokedDetail) != nil {
+		t.Fatalf("queue detail after revoke = %d %s", detailAfterRevoke.Code, detailAfterRevoke.Body.String())
+	}
+	if !revokedDetail.Queue.AssignedOnly || len(revokedDetail.Waiting) != 0 ||
+		revokedDetail.Current == nil || revokedDetail.Current.ID != calledTicket.ID {
+		t.Fatalf("revoked detail = %+v; want only the assigned ticket", revokedDetail)
+	}
+	if resp := queueAPIRequest(router, http.MethodPost, operatorPath+"/call-next", nil, operator); resp.Code != http.StatusForbidden {
+		t.Fatalf("call-next after revoke = %d; want 403", resp.Code)
+	}
+
 	// Start needs no queue grant: assignment is the authorization boundary.
 	if resp := queueAPIRequest(router, http.MethodPost, "/api/v1/operator/tickets/"+calledTicket.ID+"/start", nil, operator); resp.Code != http.StatusOK {
 		t.Fatalf("start after revoke = %d: %s", resp.Code, resp.Body.String())

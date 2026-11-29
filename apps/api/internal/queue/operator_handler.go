@@ -29,6 +29,7 @@ type OperatorQueueResponse struct {
 	QueueName    string `json:"queueName" binding:"required"`
 	BusinessDate string `json:"businessDate" binding:"required"`
 	WaitingCount int64  `json:"waitingCount"`
+	AssignedOnly bool   `json:"assignedOnly"`
 }
 
 type OperatorQueuesResponse struct {
