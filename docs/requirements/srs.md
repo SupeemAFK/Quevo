@@ -43,7 +43,7 @@ Only Customer and Operator are confirmed product actors. Administrative identiti
 
 - Core banking, accounts, balances, payments, deposits, withdrawals, or transaction execution.
 - Appointment booking.
-- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory; exact policies and selected management workflows remain open.
+- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory. The no-show policy is approved in D-017/BR-014 for F-013/FR-021; the cancellation policy and selected management workflows remain open.
 - Service catalog administration, extended audit history, service-specific request forms, and real-time updates are product proposals, not explicit Theme 9 requirements. Keep their proposal status visible during sprint planning.
 - Message brokers such as Kafka or RabbitMQ.
 
@@ -82,7 +82,7 @@ These are Quevo requirement statements, not verbatim rubric clauses. Their sourc
 | FR-018 | Authorized branch staff shall be able to create, update, enable, and disable services offered by a branch. |
 | FR-019 | Authorized branch staff shall be able to manage service queues, counters, and operator-to-service assignments. |
 | FR-020 | A customer shall be able to cancel their own ticket while it is WAITING; the ticket shall then be CANCELLED. |
-| FR-021 | An authorized operator shall be able to record that a called customer did not arrive, under an approved no-show policy. The proposed state transition is PENDING → NO_SHOW. |
+| FR-021 | An authorized operator shall be able to record that a called customer did not arrive under the approved no-show policy (D-017/BR-014). The approved state transition is PENDING → NO_SHOW. |
 | FR-022 | Authorized staff shall be able to view service summaries for a selected branch, service, and date range, including ticket counts and agreed waiting/service-duration measures. |
 | FR-023 | When a service requires additional information, a customer shall be able to submit its service-specific request fields while joining the queue; the service defines the fields and validation. |
 | FR-024 | Authorized staff shall be able to review ticket state-change history, including the acting user and event time. |
@@ -151,7 +151,7 @@ The vertical slice covers authentication, logout, current identity and RBAC; cus
 
 ### Future sprints
 
-Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. Customer cancellation is implemented in Sprint 2; no-show handling and queue/counter scope are allocated to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
+Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. Customer cancellation and no-show handling are implemented in Sprint 2 under the accepted cancellation policy and the no-show policy approved in D-017/BR-014; queue/counter scope is allocated to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
 
 ## 10. Assumptions and decision log
 

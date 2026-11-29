@@ -280,9 +280,9 @@ The API derives the role from the authenticated account. It checks service autho
 | OPERATING | COMPLETED | Assigned operator completes service. | Set completed_at. |
 | PENDING | SKIPPED | Assigned operator skips the called customer. | Set skipped_at. |
 | WAITING | CANCELLED | Authenticated owner cancels their own WAITING ticket within the same queue and business date; another customer's ticket is reported as not found. | Set cancelled_at atomically. The number stays consumed and the customer may join again. |
-| PENDING | NO_SHOW (future) | Authorized operator records no-show under an approved later-sprint policy. | Proposed no_show_at; timing and rejoin behavior need approval. |
+| PENDING | NO_SHOW | Assigned operator on an authorized queue records a no-show for the called ticket. | Set no_show_at and record PENDING → NO_SHOW in ticket_events; terminal, with no automatic timeout, no customer notification, no reassignment, no ticket-number reuse, and customer rejoin allowed. |
 
-WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, and CANCELLED are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. Theme 9 places no-show handling in a later sprint; its transition remains a proposal. No other transition is accepted.
+WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, CANCELLED, and NO_SHOW are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. The no-show transition is approved in D-017/BR-014 and implemented for F-013. No other transition is accepted.
 
 The Lab 7 handoff is an assignment-only operation, not a ticket state transition. It is allowed only from PENDING or OPERATING by the current assignee. It changes the assigned operator, records the handoff, and preserves customer, service, ticket number, status, and lifecycle timestamps.
 

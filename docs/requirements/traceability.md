@@ -84,7 +84,7 @@ The following rows paraphrase group_work_specs_v1.pdf §6, Theme 9 (pages 8–9 
 | Customer and Operator roles; customers see their own detailed entry; operators act only on authorized queues. | FR-001–FR-003, FR-007–FR-008, FR-013; BR-006, BR-010; F-001, F-004–F-006 | Sprint 1 | Implemented with server-side role and queue enforcement plus negative API tests. |
 | Test customer attempts to call/complete entries and operator attempts to access unauthorized queues. | FR-013; F-001, F-005–F-008 | Sprint 1 | Covered by PostgreSQL API tests; wrong-role customer actions and unauthorized queue access are denied. |
 | Public queue displays may show limited non-private status. | D-015; no feature currently selected | Not planned | Optional permission, not a required feature. If later approved, public output must be limited to explicitly approved non-private status. |
-| Later work: cancellation/no-show rules, multiple queues/counters, priority policy if applicable, and summaries. | F-011–F-014; BR-013–BR-014 | Sprint 2–3 | Cancellation and no-show are implemented in Sprint 2; summaries are allocated later; multiple queue/counter management is a proposal; priority is not selected because FIFO is the current proposal. |
+| Later work: cancellation/no-show rules, multiple queues/counters, priority policy if applicable, and summaries. | F-011–F-014; BR-013–BR-014 | Sprint 2–3 | Cancellation and no-show are implemented in Sprint 2; the no-show policy is approved in D-017/BR-014; summaries are allocated later; multiple queue/counter management is a proposal; priority is not selected because FIFO is the current proposal. |
 
 ## Deliverable 1 system-level SDS crosswalk
 

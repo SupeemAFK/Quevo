@@ -28,6 +28,6 @@ Feature IDs are stable. Keep an existing ID attached to a feature if its descrip
 
 ## Sprint boundary
 
-Sprint 1 is the customer/operator vertical slice from identity through ticket completion or skip, with a seeded service queue and persisted ticket state. Sprint 2 covers service/queue administration, counter/operator assignments, implemented customer cancellation, and no-show handling. Sprint 3 is proposed for summaries, extended audit history, and service-specific request forms. Real-time updates are an optional enhancement after required scope.
+Sprint 1 is the customer/operator vertical slice from identity through ticket completion or skip, with a seeded service queue and persisted ticket state. Sprint 2 covers service/queue administration, counter/operator assignments, implemented customer cancellation, and no-show handling; the no-show policy is approved in D-017/BR-014. Sprint 3 is proposed for summaries, extended audit history, and service-specific request forms. Real-time updates are an optional enhancement after required scope.
 
 The official Theme 9 text places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Other rows are explicitly marked as Quevo proposals rather than official rubric clauses. Step 3 will review allocations, dependencies, risks, and outcomes. Do not implement future features before their feature contracts are approved.

@@ -3,9 +3,10 @@
 -- Preconditions:
 --   1. No ticket has status = 'NO_SHOW' (resolve those rows first), restoring the
 --      narrower checks would otherwise fail.
---   2. If customer cancellation (000006_customer_cancellation) is applied, run
---      its down migration first (reverse order), this restores the no-show-free
---      schema. cancelled_at is left untouched here.
+--   2. When customer cancellation (000006_customer_cancellation) is applied,
+--      roll back in reverse migration order: run 000006 down first, then this
+--      000005 down. Reversing 000005 first would leave CANCELLED rows and
+--      cancelled_at behind, so the narrower checks could not be restored.
 --   3. ticket_events is dropped, no other table references it.
 
 DROP TABLE IF EXISTS ticket_events;
