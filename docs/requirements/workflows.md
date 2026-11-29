@@ -50,19 +50,21 @@ stateDiagram-v2
   PENDING --> OPERATING: Assigned operator starts service
   OPERATING --> COMPLETED: Assigned operator finishes service
   PENDING --> SKIPPED: Assigned operator skips ticket
+  WAITING --> CANCELLED: Owner cancels their waiting ticket
   COMPLETED --> [*]
   SKIPPED --> [*]
+  CANCELLED --> [*]
 ```
 
-A ticket can be skipped only while PENDING under the current proposal. COMPLETED and SKIPPED are terminal in this Sprint 1 model. The supplied Theme 9 brief places cancellation and no-show handling in later sprints but does not prescribe their state rules; the exact policy and any rejoin behavior remain open.
+A ticket can be skipped only while PENDING. COMPLETED, SKIPPED, and CANCELLED are terminal. The accepted cancellation policy allows the authenticated owner to cancel only a WAITING ticket atomically; a called or terminal ticket is rejected, another customer's ticket is reported as not found, the cancelled number is not reused, and the customer may join the service again. The supplied Theme 9 brief places no-show handling in a later sprint but does not prescribe its state rules; its exact policy and rejoin behavior remain open.
 
 ## Interpretation and open decisions
 
 - The operator dashboard has an overview of authorized queues, a WAITING ticket view, and the operator's current ticket. A completed/skipped history view remains deferred.
 - A successful Call next action atomically assigns the WAITING ticket to the operator and changes it to PENDING.
 - The journey includes notifying the customer after a call. The diagrams leave the actor and delivery channel open; they do not imply SMS, push, or another integration.
-- This diagram shows the Sprint 1 slice. The official Theme 9 brief puts cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later sprints. Exact transition and rejoin rules are not specified there and remain design decisions.
-- FIFO orders tickets by joined time and immutable ticket ID; only the assigned operator can perform the allowed transitions.
+- This diagram shows the Sprint 1 slice plus the implemented Sprint 2 owner cancellation. The official Theme 9 brief puts no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later sprints. Their exact transition and rejoin rules are not specified there and remain design decisions.
+- FIFO orders tickets by joined time and immutable ticket ID; only the assigned operator performs operator transitions, and only the owner may cancel a WAITING ticket.
 
 ## Lab 7 assignment-change overlay
 

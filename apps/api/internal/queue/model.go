@@ -20,6 +20,7 @@ type Ticket struct {
 	Status             string
 	JoinedAt           time.Time
 	CalledAt           sql.NullTime
+	CancelledAt        sql.NullTime
 }
 
 type AvailableService struct {

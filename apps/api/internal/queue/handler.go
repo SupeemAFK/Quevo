@@ -59,6 +59,7 @@ func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, reposito
 	customerRoutes.POST("/branches/:branchID/services/:serviceID/tickets", handler.joinQueue)
 	customerRoutes.GET("/tickets/active", handler.listActiveTickets)
 	customerRoutes.GET("/tickets/:ticketID", handler.getTicket)
+	customerRoutes.POST("/tickets/:ticketID/cancel", handler.cancelTicket)
 	registerOperatorRoutes(routes, authService, repository)
 	registerManagerRoutes(routes, authService, repository)
 }
@@ -224,6 +225,55 @@ func (h Handler) getTicket(c *gin.Context) {
 	ticket, err := h.repository.FindCustomerTicket(c.Request.Context(), actor.ID, ticketID)
 	if errors.Is(err, ErrTicketNotFound) {
 		writeQueueError(c, http.StatusNotFound, "ticket_not_found", "The ticket could not be found")
+		return
+	}
+	if err != nil {
+		writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
+		return
+	}
+	c.JSON(http.StatusOK, ticketResponse(ticket))
+}
+
+// CancelTicket cancels the authenticated customer's waiting ticket.
+//
+// CancelTicket godoc
+// @Summary Cancel a waiting ticket
+// @Description Moves the authenticated customer's WAITING ticket to CANCELLED. Called and terminal tickets cannot be cancelled.
+// @Tags tickets
+// @ID postCustomerCancelTicket
+// @Produce json
+// @Param ticketId path string true "Ticket ID" format(uuid)
+// @Security BearerAuth
+// @Success 200 {object} TicketResponse
+// @Failure 400 {object} QueueErrorResponse
+// @Failure 401 {object} auth.ErrorResponse
+// @Failure 403 {object} auth.ErrorResponse
+// @Failure 404 {object} QueueErrorResponse
+// @Failure 409 {object} QueueErrorResponse
+// @Failure 500 {object} QueueErrorResponse
+// @Failure 503 {object} auth.ErrorResponse
+// @Router /tickets/{ticketId}/cancel [post]
+func (h Handler) cancelTicket(c *gin.Context) {
+	if h.repository == nil {
+		writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Ticket cancellation is temporarily unavailable")
+		return
+	}
+	ticketID, ok := parsePathUUID(c, "ticketID")
+	if !ok {
+		return
+	}
+	actor, ok := auth.ActorFromContext(c)
+	if !ok {
+		writeQueueError(c, http.StatusUnauthorized, "unauthorized", "Authentication is required")
+		return
+	}
+	ticket, err := h.repository.CancelCustomerTicket(c.Request.Context(), actor.ID, ticketID)
+	if errors.Is(err, ErrTicketNotFound) {
+		writeQueueError(c, http.StatusNotFound, "ticket_not_found", "The ticket could not be found")
+		return
+	}
+	if errors.Is(err, ErrInvalidTransition) {
+		writeQueueError(c, http.StatusConflict, "invalid_transition", "Only a waiting ticket can be cancelled")
 		return
 	}
 	if err != nil {

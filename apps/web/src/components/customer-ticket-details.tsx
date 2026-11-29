@@ -1,10 +1,19 @@
-import { CalendarDays, Layers3, MapPin, RefreshCw, Ticket as TicketIcon } from 'lucide-react'
+import {
+  CalendarDays,
+  Layers3,
+  MapPin,
+  RefreshCw,
+  Ticket as TicketIcon,
+  XCircle,
+} from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
+import { useEffect, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
 
 type Ticket = components['schemas']['queue.TicketResponse']
 type Feedback = { message: string; kind: 'success' | 'error' } | null
@@ -14,6 +23,9 @@ type Props = {
   refreshing: boolean
   feedback: Feedback
   onRefresh: () => void
+  cancelling?: boolean
+  cancelError?: string
+  onCancel?: () => void
 }
 
 const statusGuidance: Record<string, string> = {
@@ -22,12 +34,26 @@ const statusGuidance: Record<string, string> = {
   OPERATING: 'Your service is in progress. Stay with the operator.',
   COMPLETED: 'Your service is complete.',
   SKIPPED: 'This ticket was skipped. Please speak with the service desk for guidance.',
+  CANCELLED: 'You cancelled this ticket. You can join the queue again if you still need service.',
 }
 
-export function CustomerTicketDetails({ ticket, refreshing, feedback, onRefresh }: Props) {
+export function CustomerTicketDetails({
+  ticket,
+  refreshing,
+  feedback,
+  onRefresh,
+  cancelling = false,
+  cancelError = '',
+  onCancel,
+}: Props) {
   const prefersReducedMotion = usePrefersReducedMotion()
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const guidance =
     statusGuidance[ticket.status] ?? 'Refresh this page to check your ticket status again.'
+
+  useEffect(() => {
+    if (ticket.status !== 'WAITING') setConfirmOpen(false)
+  }, [ticket.status])
 
   return (
     <MotionConfig reducedMotion="user">
@@ -102,6 +128,20 @@ export function CustomerTicketDetails({ ticket, refreshing, feedback, onRefresh 
                 {guidance}
               </motion.p>
             </AnimatePresence>
+
+            {onCancel && ticket.status === 'WAITING' ? (
+              <div className="mt-5 border-t pt-4">
+                <p className="text-sm text-muted-foreground">No longer need service?</p>
+                <Button
+                  className="mt-2 min-h-11 px-4"
+                  onClick={() => setConfirmOpen(true)}
+                  variant="outline"
+                >
+                  <XCircle aria-hidden="true" />
+                  Leave queue
+                </Button>
+              </div>
+            ) : null}
           </div>
 
           <dl className="mt-7 grid grid-cols-1 gap-x-6 gap-y-4 border-t pt-5 text-sm sm:grid-cols-2">
@@ -126,6 +166,41 @@ export function CustomerTicketDetails({ ticket, refreshing, feedback, onRefresh 
         {feedback ? (
           <FeedbackMessage kind={feedback.kind}>{feedback.message}</FeedbackMessage>
         ) : null}
+
+        <Dialog
+          onOpenChange={(open) => {
+            if (open || cancelling) return
+            setConfirmOpen(false)
+          }}
+          open={confirmOpen}
+        >
+          <DialogContent>
+            <div>
+              <DialogTitle>Leave this queue?</DialogTitle>
+              <DialogDescription className="mt-2">
+                Ticket {ticket.ticketNumber} will be cancelled and you will lose your place in line.
+                You can join the queue again if you still need service.
+              </DialogDescription>
+            </div>
+            {cancelError ? <FeedbackMessage kind="error">{cancelError}</FeedbackMessage> : null}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <DialogClose asChild>
+                <Button disabled={cancelling} variant="outline">
+                  Keep waiting
+                </Button>
+              </DialogClose>
+              <Button
+                disabled={cancelling}
+                onClick={() => {
+                  if (!cancelling) onCancel?.()
+                }}
+                variant="destructive"
+              >
+                {cancelling ? 'Cancelling…' : 'Cancel ticket'}
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </MotionConfig>
   )

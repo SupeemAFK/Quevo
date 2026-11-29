@@ -248,5 +248,27 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Complete service' }))
   await expect(operator.getByText('Service completed.')).toBeVisible()
 
+  await page.goto('/customer')
+  await page.getByRole('button', { name: 'Join queue' }).click()
+  await expect(page.getByTestId('ticket-number')).toHaveText('6')
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+
+  const leaveQueue = page.getByRole('button', { name: 'Leave queue' })
+  await expectMinimumTouchTarget(leaveQueue)
+  await activateWithKeyboard(page, leaveQueue)
+  const cancelDialog = page.getByRole('dialog', { name: 'Leave this queue?' })
+  await expect(cancelDialog).toBeVisible()
+  await expect(cancelDialog.getByText(/Ticket 6 will be cancelled/)).toBeVisible()
+  await cancelDialog.getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Ticket cancelled.')
+  await expect(page.getByRole('button', { name: 'Leave queue' })).toHaveCount(0)
+
+  await page.goto('/customer')
+  await expect(page.getByRole('button', { name: 'Join queue' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Join queue' }).click()
+  await expect(page.getByTestId('ticket-number')).toHaveText('7')
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+
   await operator.close()
 })

@@ -127,19 +127,7 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 }
 
 func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {
-	var ticket Ticket
-	err := r.db.WithContext(ctx).
-		Table("tickets AS t").
-		Select(`t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
-			t.service_id::text AS service_id, s.name AS service_name,
-			t.queue_id::text AS queue_id, COALESCE(q.name, 'Main queue') AS queue_name, t.business_date,
-			t.ticket_number, t.customer_id::text AS customer_id,
-			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at, t.called_at`).
-		Joins("JOIN branches AS b ON b.id = t.branch_id").
-		Joins("JOIN services AS s ON s.id = t.service_id").
-		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
-		Where("t.id = ? AND t.customer_id = ?", ticketID, customerID).
-		Take(&ticket).Error
+	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Ticket{}, ErrTicketNotFound
 	}
@@ -147,6 +135,62 @@ func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketI
 		return Ticket{}, fmt.Errorf("find customer ticket: %w", err)
 	}
 	return ticket, nil
+}
+
+// CancelCustomerTicket moves the owner's WAITING ticket to CANCELLED atomically.
+// A ticket owned by another customer is reported as not found so the API does not
+// reveal that it exists.
+func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {
+	var ticket Ticket
+	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var status string
+		err := tx.Raw(`SELECT status FROM tickets WHERE id = ? AND customer_id = ? FOR UPDATE`,
+			ticketID, customerID).Row().Scan(&status)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrTicketNotFound
+		}
+		if err != nil {
+			return fmt.Errorf("lock customer ticket for cancellation: %w", err)
+		}
+		if status != "WAITING" {
+			return ErrInvalidTransition
+		}
+		result := tx.Exec(`UPDATE tickets SET status = 'CANCELLED', cancelled_at = now()
+			WHERE id = ? AND status = 'WAITING'`, ticketID)
+		if result.Error != nil {
+			return fmt.Errorf("cancel waiting ticket: %w", result.Error)
+		}
+		if result.RowsAffected != 1 {
+			return ErrInvalidTransition
+		}
+		ticket, err = findCustomerTicket(tx, customerID, ticketID)
+		if err != nil {
+			return fmt.Errorf("read cancelled ticket: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
+func findCustomerTicket(db *gorm.DB, customerID, ticketID string) (Ticket, error) {
+	var ticket Ticket
+	err := db.
+		Table("tickets AS t").
+		Select(`t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
+			t.service_id::text AS service_id, s.name AS service_name,
+			t.queue_id::text AS queue_id, COALESCE(q.name, 'Main queue') AS queue_name, t.business_date,
+			t.ticket_number, t.customer_id::text AS customer_id,
+			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
+			t.called_at, t.cancelled_at`).
+		Joins("JOIN branches AS b ON b.id = t.branch_id").
+		Joins("JOIN services AS s ON s.id = t.service_id").
+		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
+		Where("t.id = ? AND t.customer_id = ?", ticketID, customerID).
+		Take(&ticket).Error
+	return ticket, err
 }
 
 func (r *Repository) ListActiveCustomerTickets(ctx context.Context, customerID string) ([]Ticket, error) {
