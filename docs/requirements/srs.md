@@ -43,7 +43,7 @@ Only Customer and Operator are confirmed product actors. Administrative identiti
 
 - Core banking, accounts, balances, payments, deposits, withdrawals, or transaction execution.
 - Appointment booking.
-- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory. The no-show policy is approved in D-017/BR-014 for F-013/FR-021; the cancellation policy and selected management workflows remain open.
+- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory. The no-show policy is approved in D-017/BR-014 for F-013/FR-021. Customer cancellation is implemented under the accepted F-012 policy; any further cancellation-policy changes and selected management workflows remain open.
 - Service catalog administration, extended audit history, service-specific request forms, and real-time updates are product proposals, not explicit Theme 9 requirements. Keep their proposal status visible during sprint planning.
 - Message brokers such as Kafka or RabbitMQ.
 
