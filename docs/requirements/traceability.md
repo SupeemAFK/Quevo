@@ -30,7 +30,7 @@ This matrix records planned coverage, not implementation or test results. The ve
 | FR-018 | F-010 | Sprint 2 | After role and contract approval: API authorization, persistence, and UI checks. | Quevo product proposal; Theme 9 does not explicitly require catalog administration. |
 | FR-019 | F-011 | Sprint 2 | After scope/role approval: PostgreSQL and API assignment/queue checks. | Theme 9 names multiple queues/counters as later work; administration and assignments are product proposals. |
 | FR-020 | F-012 | Sprint 2 — implemented (#18) | API/PostgreSQL owner, transition, persistence, rejoin and call/cancel race tests plus customer component/E2E coverage. | Theme 9 names cancellation as later work; WAITING-only/customer-owned behavior is the accepted policy. |
-| FR-021 | F-013 | Sprint 2 | After no-show policy approval: API/PostgreSQL transition and operator E2E. | Theme 9 names no-show handling as later work; PENDING to NO_SHOW is proposed policy. |
+| FR-021 | F-013 | Sprint 2 — implemented (#19) | API/PostgreSQL actor, state, persistence, and event checks plus operator UI/component coverage. | Theme 9 names no-show handling as later work; approved policy: PENDING → NO_SHOW, terminal. |
 | FR-022 | F-014 | Sprint 3 | After measures are agreed: API/database summary checks and role-protected UI checks. | Theme 9 asks for useful service summaries; specific metrics are proposed. |
 | FR-023 | F-017 | Sprint 3 | If retained: form validation, persistence, and customer E2E after contract definition. | Quevo product proposal; not stated in Theme 9 or D1. |
 | FR-024 | F-015 | Sprint 3 | If retained: state-event persistence and authorized audit-read checks. | Quevo product proposal; not stated in Theme 9 or D1. |
@@ -53,7 +53,7 @@ This matrix records planned coverage, not implementation or test results. The ve
 | BR-011 | F-006–F-009 | Sprint 1 | PostgreSQL timestamp/state consistency checks. | Quevo data-model proposal. |
 | BR-012 | F-003–F-009 | Sprint 1 | API integration test against persistent PostgreSQL. | Group spec §5.1. |
 | BR-013 | F-012 | Sprint 2 — implemented (#18) | API/PostgreSQL owner, state, and persistence checks. | Theme 9 later-sprint cancellation; WAITING → CANCELLED is the accepted transition. |
-| BR-014 | F-013 | Sprint 2 | After policy approval: API/PostgreSQL actor, state, and timing checks. | Theme 9 later-sprint no-show; exact transition is proposed. |
+| BR-014 | F-013 | Sprint 2 — implemented (#19) | API/PostgreSQL actor, state, no-timeout, and persistence checks. | Theme 9 later-sprint no-show; approved transition is PENDING → NO_SHOW with no automatic timeout. |
 | BR-015 | F-005–F-009 | Lab 7 maintenance overlay on Sprint 1 | PostgreSQL/API checks for current assignee, eligible/idle recipient, preserved state and timestamps, audit entry, and call-next race. | CR-L7-01 changes the existing Sprint 1 assigned-operator rule while retaining BR-008's one-active-ticket invariant. |
 
 ## Non-functional requirements
@@ -76,7 +76,7 @@ The following rows paraphrase group_work_specs_v1.pdf §6, Theme 9 (pages 8–9 
 
 | Official Theme 9 scope | Quevo mapping | Planned sprint | Coverage and qualification |
 | --- | --- | --- | --- |
-| Waiting-line workflow supports joining, calling, serving, completing, cancelling, and handling no-shows. | FR-005, FR-009–FR-013, FR-020–FR-021; F-003, F-006–F-008, F-012–F-013 | Join/call/serve/complete in Sprint 1; cancel implemented in Sprint 2; no-show proposed | Covered in planned scope. Cancellation rules are accepted; no-show timing and rejoin rules remain proposed. |
+| Waiting-line workflow supports joining, calling, serving, completing, cancelling, and handling no-shows. | FR-005, FR-009–FR-013, FR-020–FR-021; F-003, F-006–F-008, F-012–F-013 | Join/call/serve/complete in Sprint 1; cancel and no-show implemented in Sprint 2 | Covered in planned scope. Cancellation and no-show rules are accepted. |
 | Define queue ordering, service scope, duplicate-entry behavior, and transition permissions. | BR-001–BR-009; F-003, F-006, F-009 | Sprint 1 | Decisions are documented as proposals: FIFO and branch/service/business-date scope; reject duplicate active entries and invalid transitions. |
 | Advance appointment booking is outside the core scope. | SRS §3.2 | All sprints | Explicitly out of scope. |
 | Sprint 1 example: seed a service queue; customer logs in, joins, and sees queue number/status; operator logs in, calls next eligible entry, and completes service. | FR-001–FR-011; F-001–F-008 | Sprint 1 | Implemented with seeded data, PostgreSQL persistence, and browser coverage. |
@@ -84,7 +84,7 @@ The following rows paraphrase group_work_specs_v1.pdf §6, Theme 9 (pages 8–9 
 | Customer and Operator roles; customers see their own detailed entry; operators act only on authorized queues. | FR-001–FR-003, FR-007–FR-008, FR-013; BR-006, BR-010; F-001, F-004–F-006 | Sprint 1 | Implemented with server-side role and queue enforcement plus negative API tests. |
 | Test customer attempts to call/complete entries and operator attempts to access unauthorized queues. | FR-013; F-001, F-005–F-008 | Sprint 1 | Covered by PostgreSQL API tests; wrong-role customer actions and unauthorized queue access are denied. |
 | Public queue displays may show limited non-private status. | D-015; no feature currently selected | Not planned | Optional permission, not a required feature. If later approved, public output must be limited to explicitly approved non-private status. |
-| Later work: cancellation/no-show rules, multiple queues/counters, priority policy if applicable, and summaries. | F-011–F-014; BR-013–BR-014 | Sprint 2–3 proposals | Cancellation is implemented; no-show and summaries remain allocated later; multiple queue/counter management is a proposal; priority is not selected because FIFO is the current proposal. |
+| Later work: cancellation/no-show rules, multiple queues/counters, priority policy if applicable, and summaries. | F-011–F-014; BR-013–BR-014 | Sprint 2–3 | Cancellation and no-show are implemented in Sprint 2; the no-show policy is approved in D-017/BR-014; summaries are allocated later; multiple queue/counter management is a proposal; priority is not selected because FIFO is the current proposal. |
 
 ## Deliverable 1 system-level SDS crosswalk
 

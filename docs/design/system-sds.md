@@ -280,9 +280,9 @@ The API derives the role from the authenticated account. It checks service autho
 | OPERATING | COMPLETED | Assigned operator completes service. | Set completed_at. |
 | PENDING | SKIPPED | Assigned operator skips the called customer. | Set skipped_at. |
 | WAITING | CANCELLED | Authenticated owner cancels their own WAITING ticket within the same queue and business date; another customer's ticket is reported as not found. | Set cancelled_at atomically. The number stays consumed and the customer may join again. |
-| PENDING | NO_SHOW (future) | Authorized operator records no-show under an approved later-sprint policy. | Proposed no_show_at; timing and rejoin behavior need approval. |
+| PENDING | NO_SHOW | Assigned operator on an authorized queue records a no-show for the called ticket. | Set no_show_at and record PENDING → NO_SHOW in ticket_events; terminal, with no automatic timeout, no customer notification, no reassignment, no ticket-number reuse, and customer rejoin allowed. |
 
-WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, and CANCELLED are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. Theme 9 places no-show handling in a later sprint; its transition remains a proposal. No other transition is accepted.
+WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, CANCELLED, and NO_SHOW are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. The no-show transition is approved in D-017/BR-014 and implemented for F-013. No other transition is accepted.
 
 The Lab 7 handoff is an assignment-only operation, not a ticket state transition. It is allowed only from PENDING or OPERATING by the current assignee. It changes the assigned operator, records the handoff, and preserves customer, service, ticket number, status, and lifecycle timestamps.
 
@@ -513,6 +513,6 @@ Authentication unit/provider-contract tests and PostgreSQL integration tests cov
 | Service discovery and queue join | FR-004–FR-006, FR-014, FR-016; BR-002–BR-005, BR-012; NFR-001, NFR-004–NFR-006; F-002–F-004, F-009 |
 | Ticket reads and operator views | FR-007–FR-008, FR-017; BR-006, BR-010, BR-012; NFR-002–NFR-006; F-004–F-005 |
 | Ticket claim and Sprint 1 transitions | FR-009–FR-016; BR-001, BR-005–BR-012; NFR-001–NFR-002, NFR-006; F-006–F-009 |
-| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) is implemented. No-show timing, priority applicability, and summary measures remain open. |
+| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) and no-show (F-013) are implemented; priority applicability and summary measures remain open. |
 | Proposed future product scope | FR-018–FR-019, FR-023–FR-024; F-010–F-011, F-015, F-017. These are not stated rubric requirements. |
 | Build, contract, tests, and deployment design | NFR-007 and D1 Part C; actual GCP setup belongs to Lab 5. |

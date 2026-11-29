@@ -11,6 +11,7 @@ import {
   SkipForward,
   Ticket,
   UsersRound,
+  UserX,
 } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import { useCallback, useRef } from 'react'
@@ -21,7 +22,7 @@ import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
 
 type QueueDetail = components['schemas']['queue.OperatorQueueDetailResponse']
-type Action = 'call-next' | 'start' | 'complete' | 'skip'
+type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
 type Props = {
   detail: QueueDetail
@@ -73,6 +74,7 @@ export function OperatorQueue({
     start: 'Starting service…',
     complete: 'Completing service…',
     skip: 'Skipping ticket…',
+    'no-show': 'Marking no-show…',
   }
 
   function handleAction(action: Action, source: HTMLButtonElement) {
@@ -200,6 +202,15 @@ export function OperatorQueue({
                           >
                             <SkipForward aria-hidden="true" />
                             Skip ticket
+                          </Button>
+                          <Button
+                            className="min-h-12 px-5"
+                            disabled={busy}
+                            variant="outline"
+                            onClick={(event) => handleAction('no-show', event.currentTarget)}
+                          >
+                            <UserX aria-hidden="true" />
+                            Mark no-show
                           </Button>
                           {onHandoff ? (
                             <Button

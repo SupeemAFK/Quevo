@@ -43,7 +43,7 @@ Only Customer and Operator are confirmed product actors. Administrative identiti
 
 - Core banking, accounts, balances, payments, deposits, withdrawals, or transaction execution.
 - Appointment booking.
-- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory; exact policies and selected management workflows remain open.
+- The official Theme 9 brief places cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries in later-sprint scope. Quevo has allocated those items in the feature inventory. The no-show policy is approved in D-017/BR-014 for F-013/FR-021. Customer cancellation is implemented under the accepted F-012 policy; any further cancellation-policy changes and selected management workflows remain open.
 - Service catalog administration, extended audit history, service-specific request forms, and real-time updates are product proposals, not explicit Theme 9 requirements. Keep their proposal status visible during sprint planning.
 - Message brokers such as Kafka or RabbitMQ.
 
@@ -82,7 +82,7 @@ These are Quevo requirement statements, not verbatim rubric clauses. Their sourc
 | FR-018 | Authorized branch staff shall be able to create, update, enable, and disable services offered by a branch. |
 | FR-019 | Authorized branch staff shall be able to manage service queues, counters, and operator-to-service assignments. |
 | FR-020 | A customer shall be able to cancel their own ticket while it is WAITING; the ticket shall then be CANCELLED. |
-| FR-021 | An authorized operator shall be able to record that a called customer did not arrive, under an approved no-show policy. The proposed state transition is PENDING → NO_SHOW. |
+| FR-021 | An authorized operator shall be able to record that a called customer did not arrive under the approved no-show policy (D-017/BR-014). The approved state transition is PENDING → NO_SHOW. |
 | FR-022 | Authorized staff shall be able to view service summaries for a selected branch, service, and date range, including ticket counts and agreed waiting/service-duration measures. |
 | FR-023 | When a service requires additional information, a customer shall be able to submit its service-specific request fields while joining the queue; the service defines the fields and validation. |
 | FR-024 | Authorized staff shall be able to review ticket state-change history, including the acting user and event time. |
@@ -105,7 +105,7 @@ These are Quevo requirement statements, not verbatim rubric clauses. Their sourc
 | BR-011 | Join, call, start, and completion-or-skip timestamps are persisted with the corresponding ticket lifecycle event. |
 | BR-012 | PostgreSQL is the authoritative source for queue ordering, ticket state, and persisted lifecycle data. |
 | BR-013 | Customer cancellation is excluded from Sprint 1. In a later sprint, cancellation is allowed only from WAITING and transitions the customer's own ticket to CANCELLED. |
-| BR-014 | No-show handling is excluded from Sprint 1. The proposed transition is PENDING → NO_SHOW; the timeout/arrival policy, notification, and rejoin rules must be approved before implementation. |
+| BR-014 | No-show handling is excluded from Sprint 1. Approved Sprint 2 policy: the assigned operator on an authorized queue moves a `PENDING` ticket to terminal `NO_SHOW`; no automatic timeout; no customer notification; no reassignment; the ticket number is not reused; and the customer may rejoin. |
 | BR-015 | A handoff is allowed only from the current assignee of a PENDING or OPERATING ticket to a different same-service operator with no active ticket. Assignment and audit record commit atomically; status and lifecycle timestamps do not change. |
 
 ## 7. Non-functional requirements
@@ -151,7 +151,7 @@ The vertical slice covers authentication, logout, current identity and RBAC; cus
 
 ### Future sprints
 
-Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. Customer cancellation is implemented in Sprint 2; no-show handling and queue/counter scope are allocated to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
+Theme 9 identifies cancellation/no-show handling, multiple queues/counters, priority policy if applicable, and service summaries as later-sprint work. Customer cancellation and no-show handling are implemented in Sprint 2 under the accepted cancellation policy and the no-show policy approved in D-017/BR-014; queue/counter scope is allocated to Sprint 2, with summaries in Sprint 3. Service catalog administration, operator assignment management, extended audit history, service-specific request forms, and real-time updates are Quevo proposals or implementation choices; they are not stated as rubric requirements. FIFO is the current proposed ordering policy, so no priority policy is planned unless the team changes that decision. Step 3 will confirm the backlog and dependencies.
 
 ## 10. Assumptions and decision log
 
@@ -173,7 +173,7 @@ Theme 9 identifies cancellation/no-show handling, multiple queues/counters, prio
 | D-014 | The group specification assigns themes by the final digit of a team member's student ID; the project request identifies Quevo as Theme 9. | Treat Theme 9 as the selected context for this baseline; the team must confirm its assignment eligibility before submission. | Team requirements review. |
 | D-015 | Theme 9 permits a public queue display with limited non-private status but does not require one. | No public display is in the Sprint 1 scope. If added later, show only approved non-private queue/ticket status and never customer identity or contact data. | Product/privacy review. |
 | D-016 | Theme 9 mentions a priority policy “if applicable.” | FIFO is selected in BR-001; no priority feature is planned unless the team approves a scope change. | Product review. |
-| D-017 | The no-show transition is not defined by the supplied theme brief. | PENDING → NO_SHOW is a proposal only; agree on timing, reassignment, customer notification, and rejoin behavior before F-013 implementation. | Sprint 2 feature contract. |
+| D-017 | The no-show transition is not defined by the supplied theme brief. | Approved for F-013: PENDING → NO_SHOW by the assigned operator on an authorized queue; terminal; no automatic timeout; no customer notification; no reassignment; ticket number not reused; customer may rejoin; `ticket_events` audit recorded. | Sprint 2 feature contract. |
 | D-018 | Theme 9 asks for useful service summaries but does not define measures. | Ticket counts and waiting/service durations are candidate measures; define exact formulas, filters, and privacy before F-014 implementation. | Sprint 3 feature contract. |
 | D-019 | Service-specific request forms appear in the product's future scope, but field schemas are unspecified. | A service may define validated request fields; finalize allowed field types and handling in the F-017 contract. | Sprint 3 feature contract. |
 | D-020 | Future service, counter, and operator-assignment management does not define a new administrative actor. | Keep management operations unavailable until the authorized role and branch scope are approved; do not infer an administrator role. | Product/course review. |
