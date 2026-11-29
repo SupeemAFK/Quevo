@@ -5,7 +5,7 @@ import { createApiClient } from './api-client'
 import { SESSION_COOKIE_NAME } from './session'
 
 type QueueInput = { branchId: string; serviceId: string }
-type TicketAction = 'start' | 'complete' | 'skip'
+type TicketAction = 'start' | 'complete' | 'skip' | 'no-show'
 type HandoffInput = { ticketId: string; recipientOperatorId: string }
 
 function api() {
@@ -75,7 +75,9 @@ export const updateOperatorTicket = createServerFn({ method: 'POST' })
           ? await client.POST('/operator/tickets/{ticketId}/complete', options)
           : input.action === 'skip'
             ? await client.POST('/operator/tickets/{ticketId}/skip', options)
-            : null
+            : input.action === 'no-show'
+              ? await client.POST('/operator/tickets/{ticketId}/no-show', options)
+              : null
     if (!result) throw new Error('This action is not available.')
     if (result.response.status === 409)
       throw new Error('The ticket has changed. Refresh the queue and try again.')

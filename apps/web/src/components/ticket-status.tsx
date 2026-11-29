@@ -1,5 +1,14 @@
 import type { LucideIcon } from 'lucide-react'
-import { ArrowRight, Check, CircleDot, Clock3, Megaphone, SkipForward, XCircle } from 'lucide-react'
+import {
+  ArrowRight,
+  Check,
+  CircleDot,
+  Clock3,
+  Megaphone,
+  SkipForward,
+  UserX,
+  XCircle,
+} from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 
@@ -44,6 +53,11 @@ const statusPresentations: Record<string, TicketStatusPresentation> = {
     label: 'Cancelled',
     className: 'border-status-danger/40 text-status-danger',
     Icon: XCircle,
+  },
+  NO_SHOW: {
+    label: 'No-show',
+    className: 'border-status-warning/40 text-status-warning',
+    Icon: UserX,
   },
 }
 
