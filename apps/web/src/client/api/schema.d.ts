@@ -267,23 +267,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/operator/tickets/{ticketId}/no-show": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Mark a called ticket as no-show */
-        post: operations["postOperatorNoShowTicket"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/operator/tickets/{ticketId}/skip": {
         parameters: {
             query?: never;
@@ -295,6 +278,23 @@ export interface paths {
         put?: never;
         /** Skip an assigned pending ticket */
         post: operations["postOperatorSkipTicket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operator/tickets/{ticketId}/no-show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a called ticket as no-show */
+        post: operations["postOperatorNoShowTicket"];
         delete?: never;
         options?: never;
         head?: never;
@@ -448,8 +448,9 @@ export interface components {
             items: components["schemas"]["queue.TicketResponse"][];
         };
         "queue.HandoffCandidateResponse": {
-            displayName: string;
+            /** Format: uuid */
             id: string;
+            displayName: string;
         };
         "queue.HandoffCandidatesResponse": {
             items: components["schemas"]["queue.HandoffCandidateResponse"][];
@@ -470,13 +471,17 @@ export interface components {
             items: components["schemas"]["queue.ManagedService"][];
         };
         "queue.OperatorHandoffRequest": {
+            /** Format: uuid */
             recipientOperatorId: string;
         };
         "queue.OperatorHandoffResponse": {
+            /** Format: uuid */
             id: string;
-            recipientOperatorId: string;
-            status: string;
             ticketNumber: string;
+            status: string;
+            /** Format: uuid */
+            recipientOperatorId: string;
+            /** Format: date-time */
             transferredAt: string;
         };
         "queue.OperatorQueueDetailResponse": {
@@ -1431,7 +1436,6 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Handoff recipient */
         requestBody: {
             content: {
                 "application/json": components["schemas"]["queue.OperatorHandoffRequest"];
@@ -1598,7 +1602,7 @@ export interface operations {
             };
         };
     };
-    postOperatorNoShowTicket: {
+    postOperatorSkipTicket: {
         parameters: {
             query?: never;
             header?: never;
@@ -1684,7 +1688,7 @@ export interface operations {
             };
         };
     };
-    postOperatorSkipTicket: {
+    postOperatorNoShowTicket: {
         parameters: {
             query?: never;
             header?: never;

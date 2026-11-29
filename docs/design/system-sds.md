@@ -513,6 +513,6 @@ Authentication unit/provider-contract tests and PostgreSQL integration tests cov
 | Service discovery and queue join | FR-004–FR-006, FR-014, FR-016; BR-002–BR-005, BR-012; NFR-001, NFR-004–NFR-006; F-002–F-004, F-009 |
 | Ticket reads and operator views | FR-007–FR-008, FR-017; BR-006, BR-010, BR-012; NFR-002–NFR-006; F-004–F-005 |
 | Ticket claim and Sprint 1 transitions | FR-009–FR-016; BR-001, BR-005–BR-012; NFR-001–NFR-002, NFR-006; F-006–F-009 |
-| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) is implemented. No-show timing, priority applicability, and summary measures remain open. |
+| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) and no-show (F-013) are implemented; priority applicability and summary measures remain open. |
 | Proposed future product scope | FR-018–FR-019, FR-023–FR-024; F-010–F-011, F-015, F-017. These are not stated rubric requirements. |
 | Build, contract, tests, and deployment design | NFR-007 and D1 Part C; actual GCP setup belongs to Lab 5. |
