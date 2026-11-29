@@ -17,21 +17,43 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// A migration replay over the populated UAT database must remove the abandoned
-// PR #86 customer-wide active-ticket index. Otherwise JoinQueue's per-queue
-// duplicate check passes but the old index rejects the second queue's insert.
-func TestMultiQueueMigrationReplayAllowsTwoQueuesPerCustomer(t *testing.T) {
+// A forward migration must remove the abandoned PR #86 customer-wide active-ticket
+// index on UAT databases where 000005_multi_queue_counters is already recorded.
+// Otherwise JoinQueue's per-queue duplicate check passes but the old index
+// rejects the second queue's insert.
+func TestForwardMigrationDropsLegacyCustomerTicketIndex(t *testing.T) {
 	ctx, gormDB, sqlDB := newSeededPostgresDB(t)
 
-	// Reproduce the legacy index left by 000005_one_active_ticket_per_customer.
+	// newSeededPostgresDB recorded every current migration, including the new
+	// forward migration. Recreate the legacy index, then clear only the new
+	// migration's ledger row so the next deploy picks it up while the prior
+	// 000005_multi_queue_counters row stays applied.
 	mustReplayExec(t, ctx, sqlDB, `CREATE UNIQUE INDEX tickets_one_active_customer
 		ON tickets (customer_id)
 		WHERE status IN ('WAITING', 'PENDING', 'OPERATING')`)
-	// Removing only this ledger entry makes Migrate replay the current migration,
-	// just as the old PR #86 filenames do on the populated UAT database.
-	mustReplayExec(t, ctx, sqlDB, `DELETE FROM schema_migrations WHERE version = '000005_multi_queue_counters'`)
+	mustReplayExec(t, ctx, sqlDB, `DELETE FROM schema_migrations
+		WHERE version = '000007_drop_legacy_customer_ticket_index'`)
+
+	var priorMigrationApplied bool
+	if err := sqlDB.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM schema_migrations WHERE version = '000005_multi_queue_counters'
+	)`).Scan(&priorMigrationApplied); err != nil {
+		t.Fatalf("check multi-queue migration ledger row: %v", err)
+	}
+	if !priorMigrationApplied {
+		t.Fatal("000005_multi_queue_counters ledger row was removed; upgrade path not covered")
+	}
 	if err := database.Migrate(ctx, gormDB); err != nil {
-		t.Fatalf("replay multi-queue migration: %v", err)
+		t.Fatalf("apply forward compatibility migration: %v", err)
+	}
+	var newMigrationApplied bool
+	if err := sqlDB.QueryRowContext(ctx, `SELECT EXISTS (
+		SELECT 1 FROM schema_migrations WHERE version = '000007_drop_legacy_customer_ticket_index'
+	)`).Scan(&newMigrationApplied); err != nil {
+		t.Fatalf("check forward migration ledger row: %v", err)
+	}
+	if !newMigrationApplied {
+		t.Fatal("forward compatibility migration was not recorded")
 	}
 
 	var legacyIndexExists bool
@@ -41,7 +63,7 @@ func TestMultiQueueMigrationReplayAllowsTwoQueuesPerCustomer(t *testing.T) {
 		t.Fatalf("check legacy customer index: %v", err)
 	}
 	if legacyIndexExists {
-		t.Fatal("legacy tickets_one_active_customer index survived migration replay")
+		t.Fatal("legacy tickets_one_active_customer index survived forward migration")
 	}
 	var perQueueIndexExists bool
 	if err := sqlDB.QueryRowContext(ctx, `SELECT EXISTS (
@@ -50,7 +72,7 @@ func TestMultiQueueMigrationReplayAllowsTwoQueuesPerCustomer(t *testing.T) {
 		t.Fatalf("check per-queue customer index: %v", err)
 	}
 	if !perQueueIndexExists {
-		t.Fatal("per-queue customer index missing after migration replay")
+		t.Fatal("per-queue customer index missing after forward migration")
 	}
 
 	priorityQueueID := uuid.NewString()

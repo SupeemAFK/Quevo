@@ -55,19 +55,11 @@ INSERT INTO service_queues (id, branch_id, service_id, name, active)
 ALTER TABLE tickets ADD COLUMN IF NOT EXISTS queue_id UUID;
 UPDATE tickets SET queue_id = service_id WHERE queue_id IS NULL;
 ALTER TABLE tickets ALTER COLUMN queue_id SET NOT NULL;
--- Replay-safe constraint installation: the UAT replay path may already have
--- these constraints from a previous run of this migration.
-ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_queue_branch_fk;
 ALTER TABLE tickets ADD CONSTRAINT tickets_queue_branch_fk
     FOREIGN KEY (branch_id, queue_id) REFERENCES service_queues(branch_id, id) ON DELETE RESTRICT;
-ALTER TABLE tickets DROP CONSTRAINT IF EXISTS tickets_branch_queue_date_number_unique;
 ALTER TABLE tickets ADD CONSTRAINT tickets_branch_queue_date_number_unique
     UNIQUE (branch_id, queue_id, business_date, ticket_number);
 
--- The abandoned PR #86 expansion installed a customer-wide active-ticket index.
--- It must not survive this replay: multi-queue allows one active ticket per
--- customer per queue, not one across the whole customer.
-DROP INDEX IF EXISTS tickets_one_active_customer;
 DROP INDEX IF EXISTS tickets_one_active_customer_per_queue;
 CREATE UNIQUE INDEX IF NOT EXISTS tickets_one_active_customer_per_queue
     ON tickets (customer_id, branch_id, queue_id, business_date)
@@ -79,7 +71,6 @@ UPDATE queue_sequences SET queue_id = service_id WHERE queue_id IS NULL;
 ALTER TABLE queue_sequences ALTER COLUMN queue_id SET NOT NULL;
 ALTER TABLE queue_sequences DROP CONSTRAINT queue_sequences_pkey;
 ALTER TABLE queue_sequences ADD PRIMARY KEY (branch_id, queue_id, business_date);
-ALTER TABLE queue_sequences DROP CONSTRAINT IF EXISTS queue_sequences_queue_branch_fk;
 ALTER TABLE queue_sequences ADD CONSTRAINT queue_sequences_queue_branch_fk
     FOREIGN KEY (branch_id, queue_id) REFERENCES service_queues(branch_id, id) ON DELETE RESTRICT;
 
