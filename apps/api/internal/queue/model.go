@@ -11,6 +11,8 @@ type Ticket struct {
 	BranchName         string
 	ServiceID          string
 	ServiceName        string
+	QueueID            string
+	QueueName          string
 	BusinessDate       time.Time
 	TicketNumber       string
 	CustomerID         string

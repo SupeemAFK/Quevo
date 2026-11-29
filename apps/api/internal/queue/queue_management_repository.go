@@ -16,10 +16,32 @@ var ErrInvalidInput = errors.New("invalid input")
 
 // ManagerQueue is a queue under a managed service.
 type ManagerQueue struct {
-	ID        string `json:"id" binding:"required"`
-	ServiceID string `json:"serviceId" binding:"required"`
-	Name      string `json:"name" binding:"required"`
-	Active    bool   `json:"active" binding:"required"`
+	ID          string   `json:"id" binding:"required"`
+	ServiceID   string   `json:"serviceId" binding:"required"`
+	Name        string   `json:"name" binding:"required"`
+	Active      bool     `json:"active" binding:"required"`
+	OperatorIDs []string `json:"operatorIds" binding:"required"`
+}
+
+// ManagerOperator is an operator eligible for branch-scoped assignment.
+type ManagerOperator struct {
+	ID          string `json:"id" binding:"required"`
+	DisplayName string `json:"displayName" binding:"required"`
+}
+
+// ManagerQueuesResponse wraps a list of managed queues.
+type ManagerQueuesResponse struct {
+	Items []ManagerQueue `json:"items" binding:"required"`
+}
+
+// ManagerCountersResponse wraps a list of managed counters.
+type ManagerCountersResponse struct {
+	Items []ManagerCounter `json:"items" binding:"required"`
+}
+
+// ManagerOperatorsResponse wraps a list of assignable operators.
+type ManagerOperatorsResponse struct {
+	Items []ManagerOperator `json:"items" binding:"required"`
 }
 
 // ManagerCounter is a branch counter with its queue and operator grants.
@@ -131,6 +153,16 @@ func (r *Repository) SetCounterAssignments(ctx context.Context, managerID, branc
 	if hasDuplicates(queueIDs) || hasDuplicates(operatorIDs) {
 		return ErrInvalidInput
 	}
+	for _, queueID := range queueIDs {
+		if _, err := uuid.Parse(queueID); err != nil {
+			return ErrInvalidInput
+		}
+	}
+	for _, operatorID := range operatorIDs {
+		if _, err := uuid.Parse(operatorID); err != nil {
+			return ErrInvalidInput
+		}
+	}
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var allowed bool
 		if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM branch_counters WHERE id = ? AND branch_id = ?)`, counterID, branchID).Row().Scan(&allowed); err != nil {
@@ -224,4 +256,121 @@ func hasDuplicates(values []string) bool {
 func isDuplicateName(err error, constraint string) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == constraint
+}
+
+// operatorEligibleForBranchSQL decides whether an operator may receive grants in
+// a branch: the operator must already belong to the branch through any existing
+// service-level or queue/counter assignment. Operators of other branches are
+// rejected; revoking and re-adding in one call stays valid.
+const operatorEligibleForBranchSQL = `u.role = 'OPERATOR' AND (
+	EXISTS (SELECT 1 FROM operator_services os JOIN services s ON s.id = os.service_id WHERE os.operator_id = u.id AND s.branch_id = ?)
+	OR EXISTS (SELECT 1 FROM queue_operators qo JOIN service_queues q ON q.id = qo.queue_id WHERE qo.operator_id = u.id AND q.branch_id = ?)
+	OR EXISTS (SELECT 1 FROM counter_operators co JOIN branch_counters c ON c.id = co.counter_id WHERE co.operator_id = u.id AND c.branch_id = ?)
+)`
+
+// ListQueues returns queues scoped to a manager's branch, optionally filtered
+// by service, including operator grants.
+func (r *Repository) ListQueues(ctx context.Context, managerID, branchID, serviceID string) ([]ManagerQueue, error) {
+	if err := r.requireManagerBranch(ctx, managerID, branchID); err != nil {
+		return nil, err
+	}
+	query := `SELECT id::text AS id, service_id::text AS service_id, name, active FROM service_queues WHERE branch_id = ?`
+	args := []any{branchID}
+	if serviceID != "" {
+		query += ` AND service_id = ?`
+		args = append(args, serviceID)
+	}
+	query += ` ORDER BY lower(name), name, id`
+	var rows []struct {
+		ID        string
+		ServiceID string
+		Name      string
+		Active    bool
+	}
+	if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	queues := make([]ManagerQueue, 0, len(rows))
+	for _, row := range rows {
+		queue := ManagerQueue{ID: row.ID, ServiceID: row.ServiceID, Name: row.Name, Active: row.Active, OperatorIDs: []string{}}
+		if err := r.db.WithContext(ctx).Raw(`SELECT operator_id::text FROM queue_operators WHERE queue_id = ? ORDER BY operator_id`, queue.ID).Scan(&queue.OperatorIDs).Error; err != nil {
+			return nil, err
+		}
+		if queue.OperatorIDs == nil {
+			queue.OperatorIDs = []string{}
+		}
+		queues = append(queues, queue)
+	}
+	return queues, nil
+}
+
+// SetQueueOperators atomically replaces a queue's direct operator grants.
+func (r *Repository) SetQueueOperators(ctx context.Context, managerID, branchID, queueID string, operatorIDs []string) error {
+	if err := r.requireManagerBranch(ctx, managerID, branchID); err != nil {
+		return err
+	}
+	if hasDuplicates(operatorIDs) {
+		return ErrInvalidInput
+	}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var allowed bool
+		if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM service_queues WHERE id = ? AND branch_id = ?)`, queueID, branchID).Row().Scan(&allowed); err != nil {
+			return err
+		}
+		if !allowed {
+			return gorm.ErrRecordNotFound
+		}
+		for _, operatorID := range operatorIDs {
+			if _, err := uuid.Parse(operatorID); err != nil {
+				return ErrInvalidInput
+			}
+			var eligible bool
+			if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = ? AND `+operatorEligibleForBranchSQL+`)`,
+				operatorID, branchID, branchID, branchID).Row().Scan(&eligible); err != nil {
+				return err
+			}
+			// Revoking-and-re-adding the same operator in one call stays valid.
+			if !eligible {
+				var alreadyAssigned bool
+				if err := tx.Raw(`SELECT EXISTS (SELECT 1 FROM queue_operators WHERE queue_id = ? AND operator_id = ?)`, queueID, operatorID).Row().Scan(&alreadyAssigned); err != nil {
+					return err
+				}
+				eligible = alreadyAssigned
+			}
+			if !eligible {
+				return ErrInvalidInput
+			}
+		}
+		if err := tx.Exec(`DELETE FROM queue_operators WHERE queue_id = ?`, queueID).Error; err != nil {
+			return err
+		}
+		for _, operatorID := range operatorIDs {
+			result := tx.Exec(`INSERT INTO queue_operators (queue_id, operator_id)
+				SELECT ?, id FROM users WHERE id = ? AND role = 'OPERATOR'`, queueID, operatorID)
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != 1 {
+				return ErrInvalidInput
+			}
+		}
+		return nil
+	})
+}
+
+// ListAssignableOperators returns operators in the branch that can receive grants.
+func (r *Repository) ListAssignableOperators(ctx context.Context, managerID, branchID string) ([]ManagerOperator, error) {
+	if err := r.requireManagerBranch(ctx, managerID, branchID); err != nil {
+		return nil, err
+	}
+	var operators []ManagerOperator
+	if err := r.db.WithContext(ctx).Raw(`SELECT u.id::text AS id, u.display_name FROM users u
+		WHERE `+operatorEligibleForBranchSQL+` ORDER BY u.display_name, u.id`,
+		branchID, branchID, branchID).Scan(&operators).Error; err != nil {
+		return nil, err
+	}
+	if operators == nil {
+		operators = []ManagerOperator{}
+	}
+	return operators, nil
 }

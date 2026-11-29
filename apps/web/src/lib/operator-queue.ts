@@ -5,6 +5,8 @@ import { createApiClient } from './api-client'
 import { SESSION_COOKIE_NAME } from './session'
 
 type QueueInput = { branchId: string; serviceId: string }
+type OperatorQueueInput = { branchId: string; queueId: string }
+type CallNextInput = { branchId: string; serviceId?: string; queueId?: string }
 type TicketAction = 'start' | 'complete' | 'skip'
 type HandoffInput = { ticketId: string; recipientOperatorId: string }
 
@@ -42,24 +44,46 @@ export const getOperatorQueue = createServerFn({ method: 'GET' })
     return data
   })
 
-export const callNext = createServerFn({ method: 'POST' })
-  .validator((data: QueueInput) => data)
+export const getOperatorQueueByQueue = createServerFn({ method: 'GET' })
+  .validator((data: OperatorQueueInput) => data)
   .handler(async ({ data: path }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { client, headers } = api()
-    const { data, response } = await client.POST(
-      '/operator/branches/{branchId}/services/{serviceId}/tickets/call-next',
+    const { data, response } = await client.GET(
+      '/operator/branches/{branchId}/queues/{queueId}/tickets',
       {
         params: { path },
         headers,
       },
     )
+    if (!response.ok || !data) throw new Error('Could not load this queue. Please try again.')
+    return data
+  })
+
+export const callNext = createServerFn({ method: 'POST' })
+  .validator((data: CallNextInput) => data)
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { client, headers } = api()
+    const { data: body, response } =
+      data.queueId !== undefined
+        ? await client.POST('/operator/branches/{branchId}/queues/{queueId}/call-next', {
+            params: { path: { branchId: data.branchId, queueId: data.queueId } },
+            headers,
+          })
+        : await client.POST(
+            '/operator/branches/{branchId}/services/{serviceId}/tickets/call-next',
+            {
+              params: { path: { branchId: data.branchId, serviceId: data.serviceId ?? '' } },
+              headers,
+            },
+          )
     if (response.status === 204) return null
     if (response.status === 409)
       throw new Error('Finish your current ticket before calling another.')
-    if (!response.ok || !data)
+    if (!response.ok || !body)
       throw new Error('Could not call the next ticket. Please refresh and try again.')
-    return data
+    return body
   })
 
 export const updateOperatorTicket = createServerFn({ method: 'POST' })
@@ -124,11 +148,11 @@ export const operatorQueuesOptions = (operatorID: string) =>
     queryFn: () => getOperatorQueues(),
   })
 
-export const operatorQueueOptions = (operatorID: string, branchId: string, serviceId: string) =>
+export const operatorQueueOptions = (operatorID: string, branchId: string, queueId: string) =>
   queryOptions({
-    queryKey: ['operator', operatorID, 'queue', branchId, serviceId],
-    queryFn: () => getOperatorQueue({ data: { branchId, serviceId } }),
-    enabled: Boolean(branchId && serviceId),
+    queryKey: ['operator', operatorID, 'queue', branchId, queueId],
+    queryFn: () => getOperatorQueueByQueue({ data: { branchId, queueId } }),
+    enabled: Boolean(branchId && queueId),
   })
 
 export const handoffCandidatesOptions = (operatorID: string, ticketId: string) =>

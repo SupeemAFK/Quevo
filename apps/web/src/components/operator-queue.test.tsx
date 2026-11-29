@@ -18,6 +18,8 @@ const detail: Detail = {
     branchId: 'branch',
     branchName: 'Branch',
     serviceId: 'service',
+    queueId: 'q1',
+    queueName: 'Main queue',
     serviceName: 'Service',
     businessDate: '2026-11-08',
     waitingCount: 1,

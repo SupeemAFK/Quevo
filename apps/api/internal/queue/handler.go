@@ -2,6 +2,7 @@ package queue
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -32,6 +33,8 @@ type TicketResponse struct {
 	BranchName   string    `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
 	ServiceID    string    `json:"serviceId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
 	ServiceName  string    `json:"serviceName" binding:"required" example:"General Service"`
+	QueueID      string    `json:"queueId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	QueueName    string    `json:"queueName" binding:"required" example:"Main queue"`
 	BusinessDate string    `json:"businessDate" binding:"required" example:"2026-11-07"`
 	TicketNumber string    `json:"ticketNumber" binding:"required" example:"1"`
 	Status       string    `json:"status" binding:"required" example:"WAITING"`
@@ -103,14 +106,21 @@ func (h Handler) listServices(c *gin.Context) {
 
 // JoinQueue creates a waiting ticket for the authenticated customer.
 //
+// JoinQueueRequest optionally selects a specific queue under the service.
+type JoinQueueRequest struct {
+	QueueID string `json:"queueId" example:"10000000-0000-4000-8000-000000000002"`
+}
+
 // JoinQueue godoc
 // @Summary Join a service queue
-// @Description Creates a WAITING ticket and allocates its number using the branch-local business date.
+// @Description Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
 // @Tags tickets
 // @ID postCustomerTicket
+// @Accept json
 // @Produce json
 // @Param branchId path string true "Branch ID" format(uuid)
 // @Param serviceId path string true "Service ID" format(uuid)
+// @Param request body JoinQueueRequest false "Queue selection"
 // @Security BearerAuth
 // @Success 201 {object} TicketResponse
 // @Failure 400 {object} QueueErrorResponse
@@ -139,10 +149,26 @@ func (h Handler) joinQueue(c *gin.Context) {
 		writeQueueError(c, http.StatusUnauthorized, "unauthorized", "Authentication is required")
 		return
 	}
+	var req JoinQueueRequest
+	// A missing or empty body selects the compatible main queue.
+	if c.Request.Body != nil {
+		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeQueueError(c, http.StatusBadRequest, "invalid_request", "Provide a valid queue ID")
+			return
+		}
+	}
+	queueID := strings.TrimSpace(req.QueueID)
+	if queueID != "" {
+		if _, err := uuid.Parse(queueID); err != nil {
+			writeQueueError(c, http.StatusBadRequest, "invalid_request", "A valid queue ID is required")
+			return
+		}
+	}
 	ticket, err := h.repository.JoinQueue(c.Request.Context(), JoinQueueInput{
 		CustomerID: actor.ID,
 		BranchID:   branchID,
 		ServiceID:  serviceID,
+		QueueID:    queueID,
 	})
 	if errors.Is(err, ErrServiceUnavailable) {
 		writeQueueError(c, http.StatusNotFound, "service_not_found", "The selected service is not available")
@@ -257,6 +283,7 @@ func ticketResponse(ticket Ticket) TicketResponse {
 	return TicketResponse{
 		ID: ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
 		ServiceID: ticket.ServiceID, ServiceName: ticket.ServiceName,
+		QueueID: ticket.QueueID, QueueName: ticket.QueueName,
 		BusinessDate: ticket.BusinessDate.Format("2006-01-02"), TicketNumber: ticket.TicketNumber,
 		Status: ticket.Status, JoinedAt: ticket.JoinedAt,
 	}

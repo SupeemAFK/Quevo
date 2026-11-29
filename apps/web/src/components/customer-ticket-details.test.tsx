@@ -14,6 +14,8 @@ const ticket: Ticket = {
   businessDate: '2026-11-22',
   joinedAt: '2026-11-22T10:00:00Z',
   serviceId: 'service-1',
+  queueId: 'q1',
+  queueName: 'Main queue',
   serviceName: 'General Service',
   status: 'WAITING',
   ticketNumber: '12',
