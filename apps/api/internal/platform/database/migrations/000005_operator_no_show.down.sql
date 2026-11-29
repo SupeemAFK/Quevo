@@ -1,4 +1,13 @@
--- Reverse 000004_operator_no_show. Existing NO_SHOW tickets must be resolved first.
+-- Reverse 000005_operator_no_show.
+--
+-- Preconditions:
+--   1. No ticket has status = 'NO_SHOW' (resolve those rows first), restoring the
+--      narrower checks would otherwise fail.
+--   2. If customer cancellation (000006_customer_cancellation) is applied, run
+--      its down migration first (reverse order), this restores the no-show-free
+--      schema. cancelled_at is left untouched here.
+--   3. ticket_events is dropped, no other table references it.
+
 DROP TABLE IF EXISTS ticket_events;
 
 ALTER TABLE tickets DROP CONSTRAINT tickets_status_check;
