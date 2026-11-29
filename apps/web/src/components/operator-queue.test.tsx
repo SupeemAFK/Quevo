@@ -18,6 +18,8 @@ const detail: Detail = {
     branchId: 'branch',
     branchName: 'Branch',
     serviceId: 'service',
+    queueId: 'q1',
+    queueName: 'Main queue',
     serviceName: 'Service',
     businessDate: '2026-11-08',
     waitingCount: 1,
@@ -137,6 +139,33 @@ describe('OperatorQueue', () => {
     expect(screen.getByText('No customers are waiting.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Call next' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh queue' })).toBeEnabled()
+  })
+
+  it('lets an operator finish an assigned ticket without exposing revoked queue work', async () => {
+    const user = userEvent.setup()
+    const onAction = vi.fn()
+    render(
+      <OperatorQueue
+        detail={{
+          ...detail,
+          queue: { ...detail.queue, assignedOnly: true },
+          current: { ...ticket, status: 'PENDING' },
+        }}
+        busy={false}
+        refreshing={false}
+        pendingAction={null}
+        message=""
+        error=""
+        onAction={onAction}
+        onRefresh={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Finish your current ticket.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Call next' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Waiting list' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Start service' }))
+    expect(onAction).toHaveBeenCalledWith('start')
   })
 
   it('makes the selected queue context and waiting order easy to scan', () => {

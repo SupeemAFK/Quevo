@@ -33,6 +33,7 @@ function Home() {
       await signOut()
       queryClient.removeQueries({ queryKey: ['customer'] })
       queryClient.removeQueries({ queryKey: ['operator'] })
+      queryClient.removeQueries({ queryKey: ['manager'] })
       await router.invalidate()
     } catch {
       setSignOutError('Could not sign out. Please try again.')

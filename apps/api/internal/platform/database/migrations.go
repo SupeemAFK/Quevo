@@ -20,6 +20,70 @@ const migrationLockID int64 = 0x517565766f
 // Migrate applies each embedded, versioned migration once. All changes commit
 // together, and concurrent migration commands wait for the same transaction lock.
 // It is called by an explicit command; application startup never changes the schema.
+// splitSQLStatements splits on semicolons that are not inside a single-quoted
+// string or a PostgreSQL dollar-quoted body ($$...$$), e.g. trigger functions.
+func splitSQLStatements(sql string) []string {
+	var statements []string
+	var current strings.Builder
+	inSingleQuote := false
+	inDollarQuote := false
+	for i := 0; i < len(sql); i++ {
+		c := sql[i]
+		if inDollarQuote {
+			if c == '$' && i+1 < len(sql) && sql[i+1] == '$' {
+				inDollarQuote = false
+				current.WriteByte(c)
+				current.WriteByte(sql[i+1])
+				i++
+				continue
+			}
+			current.WriteByte(c)
+			continue
+		}
+		if inSingleQuote {
+			if c == '\'' {
+				if i+1 < len(sql) && sql[i+1] == '\'' {
+					current.WriteByte(c)
+					current.WriteByte(sql[i+1])
+					i++
+					continue
+				}
+				inSingleQuote = false
+			}
+			current.WriteByte(c)
+			continue
+		}
+		if c == '\'' {
+			inSingleQuote = true
+			current.WriteByte(c)
+			continue
+		}
+		if c == '$' && i+1 < len(sql) && sql[i+1] == '$' {
+			inDollarQuote = true
+			current.WriteByte(c)
+			current.WriteByte(sql[i+1])
+			i++
+			continue
+		}
+		if c == ';' {
+			statements = append(statements, current.String())
+			current.Reset()
+			continue
+		}
+		current.WriteByte(c)
+	}
+	if tail := current.String(); strings.TrimSpace(tail) != "" {
+		statements = append(statements, tail)
+	}
+	out := statements[:0]
+	for _, statement := range statements {
+		if strings.TrimSpace(statement) != "" {
+			out = append(out, strings.TrimSpace(statement))
+		}
+	}
+	return out
+}
+
 func Migrate(ctx context.Context, db *gorm.DB) error {
 	db = db.WithContext(ctx)
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -51,7 +115,7 @@ func Migrate(ctx context.Context, db *gorm.DB) error {
 			if err != nil {
 				return fmt.Errorf("read migration %s: %w", version, err)
 			}
-			for _, statement := range strings.Split(string(sqlBytes), ";") {
+			for _, statement := range splitSQLStatements(string(sqlBytes)) {
 				statement = strings.TrimSpace(statement)
 				if statement == "" {
 					continue

@@ -28,6 +28,11 @@ const operator: Identity = {
   displayName: 'Demo Operator',
   role: 'OPERATOR',
 }
+const manager: Identity = {
+  id: 'manager-1',
+  displayName: 'Demo Branch Manager',
+  role: 'BRANCH_MANAGER',
+}
 
 function renderWithTheme(children: ReactNode) {
   return render(<ThemeProvider>{children}</ThemeProvider>)
@@ -81,6 +86,17 @@ describe('LandingNavigation', () => {
     expect(screen.queryByRole('link', { name: 'Open operator queue' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(onSignOut).toHaveBeenCalledOnce()
+  })
+
+  it('shows the branch manager destination', () => {
+    renderWithTheme(<LandingNavigation onSignOut={vi.fn()} signOutError="" user={manager} />)
+
+    expect(screen.getByRole('link', { name: 'Open branch setup' })).toHaveAttribute(
+      'href',
+      '/manager',
+    )
+    expect(screen.queryByRole('link', { name: 'Open customer queue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open operator queue' })).not.toBeInTheDocument()
   })
 
   it('shows the operator destination and announces sign-out errors', () => {

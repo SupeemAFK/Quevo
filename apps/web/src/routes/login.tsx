@@ -21,6 +21,7 @@ function LoginPage() {
   function handleLoginSuccess() {
     queryClient.removeQueries({ queryKey: ['customer'] })
     queryClient.removeQueries({ queryKey: ['operator'] })
+    queryClient.removeQueries({ queryKey: ['manager'] })
     void router.navigate({ to: '/' })
   }
 

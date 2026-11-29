@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CustomerRouteImport } from './routes/customer'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as ManagerRouteImport } from './routes/manager'
 import { Route as OperatorRouteImport } from './routes/operator'
 import { Route as HahaHelloRouteImport } from './routes/haha/hello'
 import { Route as TicketsTicketIdRouteImport } from './routes/tickets.$ticketId'
@@ -29,6 +30,11 @@ const CustomerRoute = CustomerRouteImport.update({
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ManagerRoute = ManagerRouteImport.update({
+  id: '/manager',
+  path: '/manager',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OperatorRoute = OperatorRouteImport.update({
@@ -51,6 +57,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/customer': typeof CustomerRoute
   '/login': typeof LoginRoute
+  '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
@@ -59,6 +66,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/customer': typeof CustomerRoute
   '/login': typeof LoginRoute
+  '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
@@ -68,6 +76,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/customer': typeof CustomerRoute
   '/login': typeof LoginRoute
+  '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
@@ -78,6 +87,7 @@ export interface FileRouteTypes {
     | '/'
     | '/customer'
     | '/login'
+    | '/manager'
     | '/operator'
     | '/haha/hello'
     | '/tickets/$ticketId'
@@ -86,6 +96,7 @@ export interface FileRouteTypes {
     | '/'
     | '/customer'
     | '/login'
+    | '/manager'
     | '/operator'
     | '/haha/hello'
     | '/tickets/$ticketId'
@@ -94,6 +105,7 @@ export interface FileRouteTypes {
     | '/'
     | '/customer'
     | '/login'
+    | '/manager'
     | '/operator'
     | '/haha/hello'
     | '/tickets/$ticketId'
@@ -103,6 +115,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CustomerRoute: typeof CustomerRoute
   LoginRoute: typeof LoginRoute
+  ManagerRoute: typeof ManagerRoute
   OperatorRoute: typeof OperatorRoute
   HahaHelloRoute: typeof HahaHelloRoute
   TicketsTicketIdRoute: typeof TicketsTicketIdRoute
@@ -129,6 +142,13 @@ declare module '@tanstack/react-router' {
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/manager': {
+      id: '/manager'
+      path: '/manager'
+      fullPath: '/manager'
+      preLoaderRoute: typeof ManagerRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/operator': {
@@ -159,6 +179,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CustomerRoute: CustomerRoute,
   LoginRoute: LoginRoute,
+  ManagerRoute: ManagerRoute,
   OperatorRoute: OperatorRoute,
   HahaHelloRoute: HahaHelloRoute,
   TicketsTicketIdRoute: TicketsTicketIdRoute,

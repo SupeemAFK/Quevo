@@ -12,6 +12,15 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
+      testIgnore: /manager-catalog\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // The catalog spec changes services the customer flows rely on, so it
+      // runs after the read-only browsing specs finish.
+      name: 'catalog',
+      testMatch: /manager-catalog\.spec\.ts/,
+      dependencies: ['chromium'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

@@ -11,6 +11,7 @@ import {
   SkipForward,
   Ticket,
   UsersRound,
+  UserX,
 } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
 import { useCallback, useRef } from 'react'
@@ -21,7 +22,7 @@ import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
 
 type QueueDetail = components['schemas']['queue.OperatorQueueDetailResponse']
-type Action = 'call-next' | 'start' | 'complete' | 'skip'
+type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
 type Props = {
   detail: QueueDetail
@@ -47,6 +48,7 @@ export function OperatorQueue({
   onHandoff,
 }: Props) {
   const { current, waiting } = detail
+  const assignedOnly = detail.queue.assignedOnly === true
   const restoreActionFocusRef = useRef<HTMLElement | null>(null)
   const focusTargetRef = useCallback(
     (target: HTMLElement | null) => {
@@ -73,6 +75,7 @@ export function OperatorQueue({
     start: 'Starting service…',
     complete: 'Completing service…',
     skip: 'Skipping ticket…',
+    'no-show': 'Marking no-show…',
   }
 
   function handleAction(action: Action, source: HTMLButtonElement) {
@@ -179,6 +182,15 @@ export function OperatorQueue({
                       <div className="mt-4">
                         <TicketStatus status={current.status} />
                       </div>
+                      {assignedOnly ? (
+                        <div className="mt-4 max-w-md">
+                          <p className="font-medium">Finish your current ticket.</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            Your queue access changed. Contact your branch administrator for new
+                            tickets.
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-3">
                       {current.status === 'PENDING' ? (
@@ -200,6 +212,15 @@ export function OperatorQueue({
                           >
                             <SkipForward aria-hidden="true" />
                             Skip ticket
+                          </Button>
+                          <Button
+                            className="min-h-12 px-5"
+                            disabled={busy}
+                            variant="outline"
+                            onClick={(event) => handleAction('no-show', event.currentTarget)}
+                          >
+                            <UserX aria-hidden="true" />
+                            Mark no-show
                           </Button>
                           {onHandoff ? (
                             <Button
@@ -239,7 +260,7 @@ export function OperatorQueue({
                       ) : null}
                     </div>
                   </motion.div>
-                ) : waiting.length > 0 ? (
+                ) : !assignedOnly && waiting.length > 0 ? (
                   <motion.div
                     animate={{ opacity: 1 }}
                     className="flex flex-col items-start gap-5 sm:flex-row sm:items-center sm:justify-between"
@@ -264,6 +285,27 @@ export function OperatorQueue({
                       <PhoneCall aria-hidden="true" />
                       Call next
                     </Button>
+                  </motion.div>
+                ) : assignedOnly ? (
+                  <motion.div
+                    animate={{ opacity: 1 }}
+                    className="py-1"
+                    exit={motionExit}
+                    initial={motionInitial}
+                    key="assigned-only"
+                    transition={motionTransition}
+                  >
+                    <p
+                      className="flex items-center gap-2 font-semibold"
+                      ref={focusTargetRef}
+                      tabIndex={-1}
+                    >
+                      <CircleCheck aria-hidden="true" className="text-muted-foreground" size={19} />
+                      Finish your current ticket.
+                    </p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Your queue access changed. Contact your branch administrator for new tickets.
+                    </p>
                   </motion.div>
                 ) : (
                   <motion.div
@@ -311,76 +353,78 @@ export function OperatorQueue({
             ) : null}
           </section>
 
-          <section
-            aria-labelledby="waiting-tickets-heading"
-            className="min-w-0 lg:border-l lg:pl-7"
-          >
-            <div className="flex flex-wrap items-baseline justify-between gap-3">
-              <h2
-                className="flex items-center gap-2 text-lg font-semibold tracking-tight"
-                id="waiting-tickets-heading"
-              >
-                <ListOrdered aria-hidden="true" size={19} />
-                Waiting list
-              </h2>
-              <span className="text-sm font-medium tabular-nums text-muted-foreground">
-                {waiting.length} {waiting.length === 1 ? 'ticket' : 'tickets'}
-              </span>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Customers are served in this order.
-            </p>
-            <AnimatePresence initial={false} mode="wait">
-              {waiting.length === 0 ? (
-                <motion.p
-                  animate={{ opacity: 1 }}
-                  className="mt-5 text-sm text-muted-foreground"
-                  exit={motionExit}
-                  initial={motionInitial}
-                  key="empty-waiting-list"
-                  transition={motionTransition}
+          {!assignedOnly ? (
+            <section
+              aria-labelledby="waiting-tickets-heading"
+              className="min-w-0 lg:border-l lg:pl-7"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <h2
+                  className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+                  id="waiting-tickets-heading"
                 >
-                  No customers are waiting in this queue.
-                </motion.p>
-              ) : (
-                <motion.ol
-                  animate={{ opacity: 1 }}
-                  aria-label="Customers waiting in order"
-                  className="mt-4 divide-y border-y"
-                  exit={motionExit}
-                  initial={motionInitial}
-                  key="waiting-list"
-                  layout={!prefersReducedMotion}
-                  transition={motionTransition}
-                >
-                  {waiting.map((ticket, index) => (
-                    <motion.li
-                      animate={{ opacity: 1 }}
-                      className="flex min-h-16 items-center justify-between gap-4 py-3"
-                      exit={motionExit}
-                      initial={motionInitial}
-                      key={ticket.id}
-                      aria-posinset={index + 1}
-                      aria-setsize={waiting.length}
-                      layout={!prefersReducedMotion}
-                      layoutId={`ticket-${ticket.id}`}
-                      transition={motionTransition}
-                    >
-                      <span className="flex min-w-0 items-center gap-3">
-                        <span className="inline-flex size-8 shrink-0 items-center justify-center border-r border-border pr-3 font-mono text-sm font-medium tabular-nums text-muted-foreground">
-                          {index + 1}
+                  <ListOrdered aria-hidden="true" size={19} />
+                  Waiting list
+                </h2>
+                <span className="text-sm font-medium tabular-nums text-muted-foreground">
+                  {waiting.length} {waiting.length === 1 ? 'ticket' : 'tickets'}
+                </span>
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Customers are served in this order.
+              </p>
+              <AnimatePresence initial={false} mode="wait">
+                {waiting.length === 0 ? (
+                  <motion.p
+                    animate={{ opacity: 1 }}
+                    className="mt-5 text-sm text-muted-foreground"
+                    exit={motionExit}
+                    initial={motionInitial}
+                    key="empty-waiting-list"
+                    transition={motionTransition}
+                  >
+                    No customers are waiting in this queue.
+                  </motion.p>
+                ) : (
+                  <motion.ol
+                    animate={{ opacity: 1 }}
+                    aria-label="Customers waiting in order"
+                    className="mt-4 divide-y border-y"
+                    exit={motionExit}
+                    initial={motionInitial}
+                    key="waiting-list"
+                    layout={!prefersReducedMotion}
+                    transition={motionTransition}
+                  >
+                    {waiting.map((ticket, index) => (
+                      <motion.li
+                        animate={{ opacity: 1 }}
+                        className="flex min-h-16 items-center justify-between gap-4 py-3"
+                        exit={motionExit}
+                        initial={motionInitial}
+                        key={ticket.id}
+                        aria-posinset={index + 1}
+                        aria-setsize={waiting.length}
+                        layout={!prefersReducedMotion}
+                        layoutId={`ticket-${ticket.id}`}
+                        transition={motionTransition}
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span className="inline-flex size-8 shrink-0 items-center justify-center border-r border-border pr-3 font-mono text-sm font-medium tabular-nums text-muted-foreground">
+                            {index + 1}
+                          </span>
+                          <span className="truncate font-mono font-semibold tabular-nums">
+                            Ticket {ticket.ticketNumber}
+                          </span>
                         </span>
-                        <span className="truncate font-mono font-semibold tabular-nums">
-                          Ticket {ticket.ticketNumber}
-                        </span>
-                      </span>
-                      <TicketStatus status={ticket.status} />
-                    </motion.li>
-                  ))}
-                </motion.ol>
-              )}
-            </AnimatePresence>
-          </section>
+                        <TicketStatus status={ticket.status} />
+                      </motion.li>
+                    ))}
+                  </motion.ol>
+                )}
+              </AnimatePresence>
+            </section>
+          ) : null}
         </div>
       </LayoutGroup>
     </MotionConfig>
