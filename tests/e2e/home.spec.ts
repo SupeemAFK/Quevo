@@ -22,6 +22,15 @@ test('server-rendered landing and login content stays visible without JavaScript
   }
 })
 
+test('removed placeholder route renders the standard not-found page', async ({ page }) => {
+  const response = await page.goto('/haha/hello')
+
+  expect(response?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  await expect(page.getByText('The page you requested does not exist.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to Quevo' })).toHaveAttribute('href', '/')
+})
+
 test('landing page explains Quevo and its sample queue stays local', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const apiRequests: string[] = []
