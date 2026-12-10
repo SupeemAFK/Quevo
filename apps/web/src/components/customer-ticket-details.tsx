@@ -11,6 +11,7 @@ import { useEffect, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from './ui/dialog'
@@ -165,6 +166,7 @@ export function CustomerTicketDetails({
         </section>
 
         {refreshing ? <LoadingMessage>Refreshing ticket status…</LoadingMessage> : null}
+        <ServiceRequestAnswers answers={ticket.requestAnswers} />
         {feedback ? (
           <FeedbackMessage kind={feedback.kind}>{feedback.message}</FeedbackMessage>
         ) : null}

@@ -18,11 +18,12 @@ type ServiceQueueResponse struct {
 }
 
 type ServiceResponse struct {
-	ID         string                 `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
-	BranchID   string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
-	BranchName string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
-	Name       string                 `json:"name" binding:"required" example:"General Service"`
-	Queues     []ServiceQueueResponse `json:"queues" binding:"required"`
+	ID            string                 `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	BranchID      string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
+	BranchName    string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
+	Name          string                 `json:"name" binding:"required" example:"General Service"`
+	Queues        []ServiceQueueResponse `json:"queues" binding:"required"`
+	RequestFields []ServiceRequestField  `json:"requestFields,omitempty"`
 }
 
 type ServicesResponse struct {
@@ -34,17 +35,18 @@ type CustomerTicketsResponse struct {
 }
 
 type TicketResponse struct {
-	ID           string    `json:"id" binding:"required" example:"d6d26a41-5c50-4ca9-b4f7-e82d7558da79"`
-	BranchID     string    `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
-	BranchName   string    `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
-	ServiceID    string    `json:"serviceId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
-	ServiceName  string    `json:"serviceName" binding:"required" example:"General Service"`
-	QueueID      string    `json:"queueId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
-	QueueName    string    `json:"queueName" binding:"required" example:"Main queue"`
-	BusinessDate string    `json:"businessDate" binding:"required" example:"2026-11-07"`
-	TicketNumber string    `json:"ticketNumber" binding:"required" example:"1"`
-	Status       string    `json:"status" binding:"required" example:"WAITING"`
-	JoinedAt     time.Time `json:"joinedAt" binding:"required" example:"2026-11-07T12:00:00Z"`
+	ID             string                 `json:"id" binding:"required" example:"d6d26a41-5c50-4ca9-b4f7-e82d7558da79"`
+	BranchID       string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
+	BranchName     string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
+	ServiceID      string                 `json:"serviceId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	ServiceName    string                 `json:"serviceName" binding:"required" example:"General Service"`
+	QueueID        string                 `json:"queueId" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	QueueName      string                 `json:"queueName" binding:"required" example:"Main queue"`
+	BusinessDate   string                 `json:"businessDate" binding:"required" example:"2026-11-07"`
+	TicketNumber   string                 `json:"ticketNumber" binding:"required" example:"1"`
+	Status         string                 `json:"status" binding:"required" example:"WAITING"`
+	RequestAnswers []ServiceRequestAnswer `json:"requestAnswers,omitempty"`
+	JoinedAt       time.Time              `json:"joinedAt" binding:"required" example:"2026-11-07T12:00:00Z"`
 }
 
 type QueueErrorResponse struct {
@@ -108,7 +110,7 @@ func (h Handler) listServices(c *gin.Context) {
 	for _, service := range services {
 		item := ServiceResponse{
 			ID: service.ID, BranchID: service.BranchID, BranchName: service.BranchName, Name: service.Name,
-			Queues: make([]ServiceQueueResponse, 0, len(service.Queues)),
+			Queues: make([]ServiceQueueResponse, 0, len(service.Queues)), RequestFields: service.RequestFields,
 		}
 		for _, queue := range service.Queues {
 			item.Queues = append(item.Queues, ServiceQueueResponse(queue))
@@ -122,7 +124,8 @@ func (h Handler) listServices(c *gin.Context) {
 //
 // JoinQueueRequest optionally selects a specific queue under the service.
 type JoinQueueRequest struct {
-	QueueID string `json:"queueId" example:"10000000-0000-4000-8000-000000000002"`
+	QueueID        string            `json:"queueId" example:"10000000-0000-4000-8000-000000000002"`
+	RequestAnswers map[string]string `json:"requestAnswers,omitempty"`
 }
 
 // JoinQueue godoc
@@ -166,8 +169,9 @@ func (h Handler) joinQueue(c *gin.Context) {
 	var req JoinQueueRequest
 	// A missing or empty body selects the compatible main queue.
 	if c.Request.Body != nil {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
 		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeQueueError(c, http.StatusBadRequest, "invalid_request", "Provide a valid queue ID")
+			writeQueueError(c, http.StatusBadRequest, "invalid_request", "Provide valid queue and request form details")
 			return
 		}
 	}
@@ -179,11 +183,16 @@ func (h Handler) joinQueue(c *gin.Context) {
 		}
 	}
 	ticket, err := h.repository.JoinQueue(c.Request.Context(), JoinQueueInput{
-		CustomerID: actor.ID,
-		BranchID:   branchID,
-		ServiceID:  serviceID,
-		QueueID:    queueID,
+		CustomerID:     actor.ID,
+		BranchID:       branchID,
+		ServiceID:      serviceID,
+		QueueID:        queueID,
+		RequestAnswers: req.RequestAnswers,
 	})
+	if errors.Is(err, ErrInvalidServiceAnswers) {
+		writeQueueError(c, http.StatusBadRequest, "invalid_request_answers", "Review the latest request form and check your answers.")
+		return
+	}
 	if errors.Is(err, ErrServiceUnavailable) {
 		writeQueueError(c, http.StatusNotFound, "service_not_found", "The selected service is not available")
 		return
@@ -348,7 +357,7 @@ func ticketResponse(ticket Ticket) TicketResponse {
 		ServiceID: ticket.ServiceID, ServiceName: ticket.ServiceName,
 		QueueID: ticket.QueueID, QueueName: ticket.QueueName,
 		BusinessDate: ticket.BusinessDate.Format("2006-01-02"), TicketNumber: ticket.TicketNumber,
-		Status: ticket.Status, JoinedAt: ticket.JoinedAt,
+		Status: ticket.Status, JoinedAt: ticket.JoinedAt, RequestAnswers: ticket.RequestAnswers,
 	}
 }
 

@@ -308,3 +308,85 @@ export const managedBranchQueuesOptions = (branchId: string) =>
     queryFn: () => getManagedQueues({ data: { branchId } }),
     enabled: Boolean(branchId),
   })
+
+export const getServiceSummary = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; serviceId: string; from: string; to: string }) => data)
+  .handler(async ({ data: { branchId, serviceId, from, to } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services/{serviceId}/summary',
+      {
+        params: { path: { branchId, serviceId }, query: { from, to } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data)
+      throw new Error(error?.message ?? 'Could not load this service summary. Please try again.')
+    return data
+  })
+
+export const getTicketHistory = createServerFn({ method: 'GET' })
+  .validator(
+    (data: { scope: 'manager' | 'operator'; ticketId: string; limit: number; offset: number }) =>
+      data,
+  )
+  .handler(async ({ data: { scope, ticketId, limit, offset } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      scope === 'manager'
+        ? '/manager/tickets/{ticketId}/history'
+        : '/operator/tickets/{ticketId}/history',
+      {
+        params: { path: { ticketId }, query: { limit, offset } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not load ticket history.')
+    return data
+  })
+
+export const getHistoryTickets = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; limit: number; offset: number }) => data)
+  .handler(async ({ data: { branchId, limit, offset } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/history-tickets',
+      {
+        params: { path: { branchId }, query: { limit, offset } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not load branch tickets.')
+    return data
+  })
+
+type ServiceFormPath = { branchId: string; serviceId: string }
+export type ServiceRequestFieldInput = components['schemas']['queue.ServiceRequestFieldInput']
+
+export const getServiceRequestForm = createServerFn({ method: 'GET' })
+  .validator((path: ServiceFormPath) => path)
+  .handler(async ({ data: path }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services/{serviceId}/request-form',
+      { params: { path }, headers: { Authorization: `Bearer ${sessionToken()}` } },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not load the request form.')
+    return data
+  })
+
+export const saveServiceRequestForm = createServerFn({ method: 'POST' })
+  .validator((data: ServiceFormPath & { fields: ServiceRequestFieldInput[] }) => data)
+  .handler(async ({ data: { branchId, serviceId, fields } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/services/{serviceId}/request-form',
+      {
+        params: { path: { branchId, serviceId } },
+        body: { fields },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not save the request form.')
+    return data
+  })

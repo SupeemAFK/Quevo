@@ -11,13 +11,14 @@ import (
 )
 
 type OperatorTicketResponse struct {
-	ID           string    `json:"id" binding:"required"`
-	TicketNumber string    `json:"ticketNumber" binding:"required"`
-	Status       string    `json:"status" binding:"required"`
-	BusinessDate string    `json:"businessDate" binding:"required"`
-	JoinedAt     time.Time `json:"joinedAt" binding:"required"`
-	QueueID      string    `json:"queueId"`
-	QueueName    string    `json:"queueName"`
+	ID             string                 `json:"id" binding:"required"`
+	TicketNumber   string                 `json:"ticketNumber" binding:"required"`
+	Status         string                 `json:"status" binding:"required"`
+	BusinessDate   string                 `json:"businessDate" binding:"required"`
+	JoinedAt       time.Time              `json:"joinedAt" binding:"required"`
+	QueueID        string                 `json:"queueId"`
+	QueueName      string                 `json:"queueName"`
+	RequestAnswers []ServiceRequestAnswer `json:"requestAnswers,omitempty"`
 }
 
 type OperatorQueueResponse struct {
@@ -75,6 +76,7 @@ func registerOperatorRoutes(routes *gin.RouterGroup, service *auth.Service, repo
 	group.POST("/tickets/:ticketID/complete", h.completeTicket)
 	group.POST("/tickets/:ticketID/skip", h.skipTicket)
 	group.POST("/tickets/:ticketID/no-show", h.noShowTicket)
+	group.GET("/tickets/:ticketID/history", h.getOperatorTicketHistory)
 	group.GET("/tickets/:ticketID/handoff-options", h.listHandoffCandidates)
 	group.POST("/tickets/:ticketID/handoff", h.handoffTicket)
 }
@@ -463,7 +465,7 @@ func operatorQueueResponse(q OperatorQueue) OperatorQueueResponse {
 func operatorTicketResponse(t Ticket) OperatorTicketResponse {
 	return OperatorTicketResponse{ID: t.ID, TicketNumber: t.TicketNumber, Status: t.Status,
 		BusinessDate: t.BusinessDate.Format("2006-01-02"), JoinedAt: t.JoinedAt,
-		QueueID: t.QueueID, QueueName: t.QueueName}
+		QueueID: t.QueueID, QueueName: t.QueueName, RequestAnswers: t.RequestAnswers}
 }
 
 func operatorError(c *gin.Context, err error) {

@@ -8,6 +8,7 @@ type JoinQueueInput = {
   branchId: string
   serviceId: string
   queueId?: string
+  requestAnswers?: Record<string, string>
 }
 
 function apiBaseUrl() {
@@ -48,13 +49,20 @@ export const joinQueue = createServerFn({ method: 'POST' })
   .validator((data: JoinQueueInput) => data)
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
-    const { data: ticket, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+    const {
+      data: ticket,
+      error,
+      response,
+    } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
       '/branches/{branchId}/services/{serviceId}/tickets',
       {
         params: {
           path: { branchId: data.branchId, serviceId: data.serviceId },
         },
-        body: data.queueId ? { queueId: data.queueId } : undefined,
+        body:
+          data.queueId || data.requestAnswers
+            ? { queueId: data.queueId, requestAnswers: data.requestAnswers }
+            : undefined,
         headers: { Authorization: `Bearer ${sessionToken()}` },
       },
     )
@@ -62,6 +70,7 @@ export const joinQueue = createServerFn({ method: 'POST' })
     if (response.status === 409) {
       throw new Error('You already have an active ticket for this service today.')
     }
+    if (error?.code === 'invalid_request_answers') throw new Error(error.message)
     if (response.status === 404) throw new Error('This service is no longer available.')
     if (!response.ok || !ticket) throw new Error('Could not join the queue. Please try again.')
     return ticket
