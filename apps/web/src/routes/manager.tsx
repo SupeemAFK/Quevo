@@ -64,9 +64,10 @@ function ManagerPage() {
       setError('')
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: managedServicesOptions(branchID).queryKey,
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: managedServicesOptions(branchID).queryKey }),
+        queryClient.invalidateQueries({ queryKey: managedBranchQueuesOptions(branchID).queryKey }),
+      ])
       setNotice('Service catalog saved.')
     },
     onError: (cause) =>

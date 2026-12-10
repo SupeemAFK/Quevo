@@ -245,7 +245,7 @@ test('branch manager pauses and resumes new joins', async ({ browser, page }) =>
     await signIn(customer, 'customer@quevo.local', customerPassword)
     await customer.goto('/customer')
     await customer.getByRole('radio', { name: serviceName }).check()
-    await expect(customer.getByText('Main queue is paused for new tickets: Staff break')).toBeVisible()
+    await expect(customer.getByText('Main queue is paused for new tickets. Staff break')).toBeVisible()
     await expect(customer.getByRole('button', { name: 'Join queue' })).toBeDisabled()
 
     await queues.getByRole('button', { name: 'Resume new joins' }).click()

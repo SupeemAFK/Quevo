@@ -295,8 +295,7 @@ export function CustomerServiceSelection({
                           {queue.name}
                           {queue.paused ? (
                             <span className="block text-sm font-normal text-muted-foreground">
-                              Paused for new tickets
-                              {queue.pauseReason ? `: ${queue.pauseReason}` : '.'}
+                              Paused for new tickets. {queue.pauseReason}
                             </span>
                           ) : null}
                         </span>
@@ -318,10 +317,8 @@ export function CustomerServiceSelection({
             </p>
           ) : selectedService?.queues[0]?.paused ? (
             <p className="text-sm text-muted-foreground">
-              {selectedService.queues[0].name} is paused for new tickets
-              {selectedService.queues[0].pauseReason
-                ? `: ${selectedService.queues[0].pauseReason}`
-                : '.'}
+              {selectedService.queues[0].name} is paused for new tickets.{' '}
+              {selectedService.queues[0].pauseReason}
             </p>
           ) : selectedService ? (
             <p className="text-sm text-muted-foreground">
