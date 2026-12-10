@@ -716,6 +716,9 @@
             },
             "queue.QueueProgress": {
                 "properties": {
+                    "currentBusinessDate": {
+                        "type": "boolean"
+                    },
                     "estimateAvailable": {
                         "type": "boolean"
                     },
@@ -727,6 +730,7 @@
                     }
                 },
                 "required": [
+                    "currentBusinessDate",
                     "estimateAvailable",
                     "position"
                 ],

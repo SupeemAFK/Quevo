@@ -52,8 +52,11 @@ export function CustomerTicketDetails({
 }: Props) {
   const prefersReducedMotion = usePrefersReducedMotion()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const guidance =
-    statusGuidance[ticket.status] ?? 'Refresh this page to check your ticket status again.'
+  const progress = ticket.status === 'WAITING' ? ticket.queueProgress : undefined
+  const currentBusinessDate = progress?.currentBusinessDate !== false
+  const guidance = currentBusinessDate
+    ? (statusGuidance[ticket.status] ?? 'Refresh this page to check your ticket status again.')
+    : 'This ticket belongs to a different business date. Please ask the service desk for help.'
 
   useEffect(() => {
     if (ticket.status !== 'WAITING') setConfirmOpen(false)
@@ -89,7 +92,7 @@ export function CustomerTicketDetails({
           </Button>
         </div>
 
-        <CustomerCallAlert key={ticket.id} ticket={ticket} />
+        {currentBusinessDate ? <CustomerCallAlert key={ticket.id} ticket={ticket} /> : null}
 
         <section
           aria-labelledby="ticket-number-heading"
@@ -135,29 +138,35 @@ export function CustomerTicketDetails({
               </motion.p>
             </AnimatePresence>
 
-            {ticket.status === 'WAITING' && ticket.queueProgress ? (
+            {progress ? (
               <dl className="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
                 <div>
-                  <dt className="text-sm text-muted-foreground">Queue position</dt>
+                  <dt className="text-sm text-muted-foreground">
+                    {currentBusinessDate
+                      ? 'Queue position'
+                      : `Queue position on ${ticket.businessDate}`}
+                  </dt>
                   <dd className="mt-1 font-semibold">
-                    {ticket.queueProgress.position === 1
+                    {currentBusinessDate && progress.position === 1
                       ? 'Next to be called'
-                      : ticket.queueProgress.position}
+                      : progress.position}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">Estimated wait</dt>
                   <dd className="mt-1">
                     <span className="font-semibold">
-                      {ticket.queueProgress.estimateAvailable
-                        ? `About ${ticket.queueProgress.estimatedWaitMinutes} min`
+                      {currentBusinessDate && progress.estimateAvailable
+                        ? `About ${progress.estimatedWaitMinutes} min`
                         : 'Unavailable'}
                     </span>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {ticket.queueProgress.estimateAvailable
-                        ? 'Based on recent service times. The actual wait may vary.'
-                        : 'There are too few recent completed visits to estimate your wait.'}
-                    </p>
+                    {currentBusinessDate ? (
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {currentBusinessDate && progress.estimateAvailable
+                          ? 'Based on recent service times. The actual wait may vary.'
+                          : 'There are too few recent completed visits to estimate your wait.'}
+                      </p>
+                    ) : null}
                   </dd>
                 </div>
               </dl>

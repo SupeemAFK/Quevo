@@ -36,6 +36,7 @@ type CustomerTicketsResponse struct {
 }
 
 type QueueProgress struct {
+	CurrentBusinessDate  bool   `json:"currentBusinessDate" binding:"required"`
 	Position             int64  `json:"position" binding:"required"`
 	EstimateAvailable    bool   `json:"estimateAvailable" binding:"required"`
 	EstimatedWaitMinutes *int64 `json:"estimatedWaitMinutes,omitempty"`
@@ -368,7 +369,11 @@ func parsePathUUID(c *gin.Context, name string) (string, bool) {
 func ticketResponse(ticket Ticket) TicketResponse {
 	var progress *QueueProgress
 	if ticket.QueuePosition.Valid {
-		progress = &QueueProgress{Position: ticket.QueuePosition.Int64, EstimateAvailable: ticket.EstimatedWaitMinutes.Valid}
+		progress = &QueueProgress{
+			CurrentBusinessDate: ticket.QueueCurrentBusinessDate,
+			Position:            ticket.QueuePosition.Int64,
+			EstimateAvailable:   ticket.EstimatedWaitMinutes.Valid,
+		}
 		if ticket.EstimatedWaitMinutes.Valid {
 			progress.EstimatedWaitMinutes = &ticket.EstimatedWaitMinutes.Int64
 		}

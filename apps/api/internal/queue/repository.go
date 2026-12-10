@@ -255,9 +255,9 @@ func findCustomerTicket(db *gorm.DB, customerID, ticketID string, settings Setti
 			t.ticket_number, t.customer_id::text AS customer_id,
 			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
 			t.called_at, t.cancelled_at, t.service_request_answers`
-	query := db.Table("tickets AS t")
+	query := db.Table("tickets AS t").Joins("JOIN branches AS b ON b.id = t.branch_id")
 	if settings.WaitEstimateLookback > 0 {
-		columns += ", progress.position AS queue_position, progress.estimated_minutes AS estimated_wait_minutes"
+		columns += ", progress.position AS queue_position, progress.estimated_minutes AS estimated_wait_minutes, progress.current_business_date AS queue_current_business_date"
 		query = query.Joins(waitingProgressSQL, settings.WaitEstimateLookback.Seconds())
 	}
 	var columnArgs []any
@@ -266,7 +266,6 @@ func findCustomerTicket(db *gorm.DB, customerID, ticketID string, settings Setti
 		columnArgs = append(columnArgs, settings.FeedbackWindow.Seconds())
 	}
 	err := query.Select(columns, columnArgs...).
-		Joins("JOIN branches AS b ON b.id = t.branch_id").
 		Joins("JOIN services AS s ON s.id = t.service_id").
 		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
 		Where("t.id = ? AND t.customer_id = ?", ticketID, customerID).

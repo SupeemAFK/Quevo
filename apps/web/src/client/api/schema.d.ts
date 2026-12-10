@@ -959,6 +959,7 @@ export interface components {
             waiting: number;
         };
         "queue.QueueProgress": {
+            currentBusinessDate: boolean;
             estimateAvailable: boolean;
             estimatedWaitMinutes?: number;
             position: number;
