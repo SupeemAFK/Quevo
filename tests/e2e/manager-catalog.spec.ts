@@ -235,7 +235,7 @@ test('branch manager pauses and resumes new joins', async ({ browser, page }) =>
   await page.getByLabel('New service name').fill(serviceName)
   await page.getByRole('button', { name: 'Add service' }).click()
   const queues = page.getByRole('region', { name: `Queues for ${serviceName}` })
-  await queues.getByText('Pause new joins', { exact: true }).click()
+  await queues.locator('summary').filter({ hasText: 'Pause new joins' }).click()
   await queues.getByLabel('Reason shown to customers').fill('Staff break')
   await queues.getByRole('button', { name: 'Pause new joins' }).click()
   await expect(queues.getByText('New joins paused')).toBeVisible()
@@ -249,7 +249,7 @@ test('branch manager pauses and resumes new joins', async ({ browser, page }) =>
     await expect(customer.getByRole('button', { name: 'Join queue' })).toBeDisabled()
 
     await queues.getByRole('button', { name: 'Resume new joins' }).click()
-    await expect(queues.getByText('Pause new joins', { exact: true })).toBeVisible()
+    await expect(queues.locator('summary').filter({ hasText: 'Pause new joins' })).toBeVisible()
     await customer.reload()
     await customer.getByRole('radio', { name: serviceName }).check()
     await expect(customer.getByRole('button', { name: 'Join queue' })).toBeEnabled()
