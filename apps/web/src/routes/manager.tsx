@@ -216,7 +216,7 @@ function ManagerPage() {
         ) : null}
         {branchID && services.data ? (
           <ManagerServiceRequestForm
-            key={branchID}
+            key={`request-form-${branchID}`}
             branchId={branchID}
             managerId={user.id}
             services={services.data}
@@ -224,14 +224,18 @@ function ManagerPage() {
         ) : null}
         {branchID && services.data ? (
           <ManagerServiceSummary
-            key={branchID}
+            key={`summary-${branchID}`}
             managerId={user.id}
             branchId={branchID}
             services={services.data}
           />
         ) : null}
         {branchID ? (
-          <ManagerTicketHistory key={branchID} branchId={branchID} managerId={user.id} />
+          <ManagerTicketHistory
+            key={`history-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
+          />
         ) : null}
       </div>
     </AuthenticatedShell>
