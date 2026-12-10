@@ -14,7 +14,7 @@ export function ServiceRequestAnswers({
         {answers.map(({ label, value }) => (
           <div key={label}>
             <dt className="font-medium text-muted-foreground">{label}</dt>
-            <dd>{value}</dd>
+            <dd className="whitespace-pre-wrap">{value}</dd>
           </div>
         ))}
       </dl>

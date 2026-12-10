@@ -837,7 +837,8 @@
                     "type": {
                         "enum": [
                             "single_select",
-                            "short_text"
+                            "short_text",
+                            "long_text"
                         ],
                         "type": "string"
                     }
@@ -868,7 +869,8 @@
                     "type": {
                         "enum": [
                             "single_select",
-                            "short_text"
+                            "short_text",
+                            "long_text"
                         ],
                         "type": "string"
                     }

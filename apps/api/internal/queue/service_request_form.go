@@ -17,8 +17,9 @@ import (
 )
 
 const (
-	maxServiceFields = 5
-	maxAnswerLength  = 200
+	maxServiceFields     = 5
+	maxShortAnswerLength = 200
+	maxLongAnswerLength  = 1000
 )
 
 var (
@@ -27,7 +28,7 @@ var (
 )
 
 type ServiceRequestFieldInput struct {
-	Type     string   `json:"type" binding:"required" enums:"single_select,short_text"`
+	Type     string   `json:"type" binding:"required" enums:"single_select,short_text,long_text"`
 	Label    string   `json:"label" binding:"required" maxLength:"80"`
 	Required bool     `json:"required"`
 	Options  []string `json:"options,omitempty"`
@@ -80,7 +81,7 @@ func prepareServiceRequestFields(inputs []ServiceRequestFieldInput) ([]ServiceRe
 				options = append(options, option)
 			}
 			field.Options = options
-		case "short_text":
+		case "short_text", "long_text":
 			if len(field.Options) != 0 {
 				return nil, ErrInvalidServiceForm
 			}
@@ -108,7 +109,11 @@ func validateServiceRequestAnswers(fields []ServiceRequestField, answers map[str
 		if value == "" && !field.Required {
 			continue
 		}
-		if !validRequestText(value, maxAnswerLength) {
+		maxLength := maxShortAnswerLength
+		if field.Type == "long_text" {
+			maxLength = maxLongAnswerLength
+		}
+		if !validRequestText(value, maxLength) {
 			return nil, ErrInvalidServiceAnswers
 		}
 		if field.Type == "single_select" {

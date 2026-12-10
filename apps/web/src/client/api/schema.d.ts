@@ -992,14 +992,14 @@ export interface components {
             options?: string[];
             required?: boolean;
             /** @enum {string} */
-            type: "single_select" | "short_text";
+            type: "single_select" | "short_text" | "long_text";
         };
         "queue.ServiceRequestFieldInput": {
             label: string;
             options?: string[];
             required?: boolean;
             /** @enum {string} */
-            type: "single_select" | "short_text";
+            type: "single_select" | "short_text" | "long_text";
         };
         "queue.ServiceRequestForm": {
             fields: components["schemas"]["queue.ServiceRequestField"][];

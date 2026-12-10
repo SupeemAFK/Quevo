@@ -1,0 +1,47 @@
+[
+  {
+    "id": "10000000-0000-4000-8000-000000000010",
+    "name": "Account Opening",
+    "fields": [
+      {"id": "10000000-0000-4000-8000-000000000020", "type": "single_select", "label": "Which account are you interested in?", "required": true, "options": ["Everyday account", "Savings account", "Fixed-term deposit"]},
+      {"id": "10000000-0000-4000-8000-000000000025", "type": "single_select", "label": "Individual or joint account?", "required": true, "options": ["Individual", "Joint"]},
+      {"id": "10000000-0000-4000-8000-000000000026", "type": "long_text", "label": "What would you like to ask the account team?", "required": false}
+    ]
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000011",
+    "name": "Card Services",
+    "fields": [
+      {"id": "10000000-0000-4000-8000-000000000021", "type": "single_select", "label": "What card service do you need?", "required": true, "options": ["Replace a damaged card", "Report a lost card", "Renew an expiring card"]},
+      {"id": "10000000-0000-4000-8000-000000000027", "type": "short_text", "label": "What type of card is this about? Do not enter a card number.", "required": false},
+      {"id": "10000000-0000-4000-8000-000000000028", "type": "long_text", "label": "Briefly describe what happened. Do not include card details.", "required": false}
+    ]
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000012",
+    "name": "Personal Loan Application",
+    "fields": [
+      {"id": "10000000-0000-4000-8000-000000000022", "type": "single_select", "label": "Which loan product would you like to discuss?", "required": true, "options": ["Personal loan", "Home loan", "Vehicle loan"]},
+      {"id": "10000000-0000-4000-8000-000000000029", "type": "single_select", "label": "Is this a new application or a follow-up?", "required": true, "options": ["New application", "Follow-up"]},
+      {"id": "10000000-0000-4000-8000-000000000030", "type": "long_text", "label": "What should the loan officer know? Leave out income and ID details.", "required": false}
+    ]
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000013",
+    "name": "Account Maintenance",
+    "fields": [
+      {"id": "10000000-0000-4000-8000-000000000023", "type": "single_select", "label": "What would you like to update?", "required": true, "options": ["Update contact details", "Request a statement", "Other account maintenance"]},
+      {"id": "10000000-0000-4000-8000-000000000031", "type": "short_text", "label": "Which account type should staff review? Do not enter an account number.", "required": false},
+      {"id": "10000000-0000-4000-8000-000000000032", "type": "long_text", "label": "What should staff prepare for? Do not include an account number.", "required": false}
+    ]
+  },
+  {
+    "id": "10000000-0000-4000-8000-000000000014",
+    "name": "Digital Banking Help",
+    "fields": [
+      {"id": "10000000-0000-4000-8000-000000000024", "type": "single_select", "label": "Which digital banking service needs help?", "required": true, "options": ["Mobile app", "Online banking", "Transfers and payments"]},
+      {"id": "10000000-0000-4000-8000-000000000033", "type": "short_text", "label": "What device model are you using? For example, iPhone 15.", "required": false},
+      {"id": "10000000-0000-4000-8000-000000000034", "type": "long_text", "label": "What happened? Do not include passwords, PINs, or one-time codes.", "required": false}
+    ]
+  }
+]
