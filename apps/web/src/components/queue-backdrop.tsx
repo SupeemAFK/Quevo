@@ -144,7 +144,8 @@ function TicketSlip({ x, y }: { x: number; y: number }) {
 }
 
 export function QueueBackdrop({ variant }: QueueBackdropProps) {
-  const prefersReducedMotion = usePrefersReducedMotion()
+  // SVG motion can play without JavaScript, before the browser preference is available.
+  const prefersReducedMotion = usePrefersReducedMotion(true)
   const id = useId().replaceAll(':', '')
   const className = {
     hero: 'inset-x-0 top-[9%] h-auto w-full aspect-[1000/430] opacity-70 sm:top-[8%] lg:inset-y-0 lg:left-[33%] lg:right-0 lg:top-0 lg:h-full lg:w-[67%] lg:aspect-auto lg:opacity-70',
@@ -221,10 +222,11 @@ export function QueueBackdrop({ variant }: QueueBackdropProps) {
         {prefersReducedMotion ? (
           variant === 'hero' ? (
             <>
-              <g className="lg:hidden" transform="translate(820 190) rotate(-12)">
-                <g transform="scale(1.25)">
-                  <QueueCard animated={false} id={`${id}-mobile`} />
-                </g>
+              <g
+                className="lg:hidden"
+                transform="translate(820 190) rotate(-12) scale(1.25) translate(-90 -52)"
+              >
+                <QueueCard animated={false} id={`${id}-mobile`} />
               </g>
               <g className="hidden lg:block" transform="translate(690 176) rotate(-12)">
                 <QueueCard animated={false} id={`${id}-desktop`} />
