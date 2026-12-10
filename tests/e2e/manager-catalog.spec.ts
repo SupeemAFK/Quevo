@@ -226,7 +226,12 @@ test('manager configures scoped questions and assigned staff can read submitted 
 
     await signIn(operator, 'handoff-operator@quevo.local', process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
     await operator.goto('/operator')
-    await operator.getByRole('button', { name: new RegExp(`${serviceName} · ${queueName}`) }).click()
+    const assignedQueues = operator.getByRole('navigation', { name: 'Assigned queues' })
+    const queueOption = assignedQueues.getByRole('button', { name: new RegExp(`${serviceName} · ${queueName}`) })
+    await assignedQueues.getByRole('button', { name: /General Service/ }).click()
+    await expect(queueOption).toHaveAttribute('aria-pressed', 'false')
+    await expect(queueOption.getByText('1 waiting')).toBeVisible()
+    await queueOption.click()
     await expect(operator.getByText('Please review the address.')).toHaveCount(0)
     await operator.getByRole('button', { name: 'Call next' }).click()
     await expect(operator.getByRole('heading', { name: 'Request answers' })).toBeVisible()
@@ -234,6 +239,7 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await expect(operator.getByText(/Second line of visit details/)).toBeVisible()
     const currentTicket = operator.getByRole('region', { name: 'Current ticket' })
     await expect(currentTicket.getByRole('button', { name: 'Transfer ticket' })).toBeVisible()
+    await expect(queueOption.getByText('0 waiting')).toBeVisible()
     for (const width of [1388, 320]) {
       await operator.setViewportSize({ width, height: 900 })
       await expect
@@ -248,6 +254,7 @@ test('manager configures scoped questions and assigned staff can read submitted 
         )
         .toBe(true)
     }
+    await expect(operator.getByRole('option', { name: /^0 waiting.*Request form desk/ })).toHaveCount(1)
     await operator.getByRole('button', { name: 'Skip ticket' }).click()
     await expect(operator.getByText('Ticket skipped.')).toBeVisible()
   } finally {
