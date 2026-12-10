@@ -52,11 +52,7 @@ function CustomerTicketPage() {
     if (ticketQuery.isFetching) return
     setFeedback(null)
     const result = await ticketQuery.refetch()
-    setFeedback(
-      result.isError
-        ? { message: 'Could not refresh ticket status. Please try again.', kind: 'error' }
-        : { message: 'Ticket status updated.', kind: 'success' },
-    )
+    if (result.isSuccess) setFeedback({ message: 'Ticket status updated.', kind: 'success' })
   }
 
   return (
@@ -86,14 +82,13 @@ function CustomerTicketPage() {
             cancelError={cancelMutation.error?.message ?? ''}
             cancelling={cancelMutation.isPending}
             feedback={
-              feedback ??
-              (ticketQuery.isRefetchError
+              ticketQuery.isRefetchError
                 ? {
                     message:
                       'Could not sync the latest status. Showing your last saved ticket; try refreshing again.',
                     kind: 'error',
                   }
-                : null)
+                : feedback
             }
             onCancel={() => {
               if (cancelMutation.isPending) return

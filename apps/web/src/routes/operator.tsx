@@ -87,33 +87,30 @@ function OperatorPage() {
   const command = useMutation({
     mutationFn: async (action: Action) => {
       if (!selected) throw new Error('Choose a queue first.')
-      if (action === 'call-next')
-        return callNext({ data: { branchId: selected.branchId, queueId: selected.queueId } })
+      if (action === 'call-next') {
+        const ticket = await callNext({
+          data: { branchId: selected.branchId, queueId: selected.queueId },
+        })
+        return { selected, ticket }
+      }
       if (!queue.data?.current) throw new Error('Refresh the queue to see your current ticket.')
-      return updateOperatorTicket({ data: { action, ticketId: queue.data.current.id } })
+      const ticket = await updateOperatorTicket({
+        data: { action, ticketId: queue.data.current.id },
+      })
+      return { selected, ticket }
     },
     onMutate: () => setMessage(''),
-    onSuccess: (ticket, action) => {
-      if (selected) {
-        const detailKey = operatorQueueOptions(
-          user.id,
-          selected.branchId,
-          selected.queueId,
-        ).queryKey
-        queryClient.setQueryData(detailKey, (current) =>
-          applyOperatorQueueMutation(current, ticket, action),
-        )
-        if (action === 'call-next' && ticket) {
-          queryClient.setQueryData(operatorQueuesOptions(user.id).queryKey, (current) =>
-            current?.map((item) =>
-              queueKey(item) === queueKey(selected)
-                ? { ...item, waitingCount: Math.max(0, (item.waitingCount ?? 0) - 1) }
-                : item,
-            ),
-          )
-        }
-      }
+    onSuccess: ({ selected: targetQueue, ticket }, action) => {
+      const detailKey = operatorQueueOptions(
+        user.id,
+        targetQueue.branchId,
+        targetQueue.queueId,
+      ).queryKey
+      queryClient.setQueryData(detailKey, (current) =>
+        applyOperatorQueueMutation(current, ticket, action),
+      )
       refreshInBackground()
+      if (selected && queueKey(selected) !== queueKey(targetQueue)) return
       setMessage(
         action === 'call-next'
           ? ticket

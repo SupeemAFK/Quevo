@@ -35,7 +35,7 @@ afterEach(() => {
 })
 
 describe('automatic queue refresh', () => {
-  it('polls while the page is active and pauses when inactive', async () => {
+  it('polls while active, pauses when inactive, and resumes when active again', async () => {
     const queryFn = vi
       .fn<() => Promise<string>>()
       .mockResolvedValueOnce('WAITING')
@@ -48,6 +48,8 @@ describe('automatic queue refresh', () => {
     const callsWhenPaused = queryFn.mock.calls.length
     await new Promise((resolve) => setTimeout(resolve, 80))
     expect(queryFn).toHaveBeenCalledTimes(callsWhenPaused)
+    rerender({ enabled: true })
+    await waitFor(() => expect(queryFn.mock.calls.length).toBeGreaterThan(callsWhenPaused))
     unmount()
     client.clear()
   })
