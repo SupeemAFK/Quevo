@@ -29,6 +29,7 @@ type Ticket struct {
 type ServiceQueue struct {
 	ID   string `gorm:"column:id"`
 	Name string `gorm:"column:name"`
+	QueuePause
 }
 
 type AvailableService struct {

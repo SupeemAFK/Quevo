@@ -227,3 +227,33 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await operator.close()
   }
 })
+
+test('branch manager pauses and resumes new joins', async ({ browser, page }) => {
+  const serviceName = `E2E Pausable ${Date.now()}`
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  await page.getByLabel('New service name').fill(serviceName)
+  await page.getByRole('button', { name: 'Add service' }).click()
+  const queues = page.getByRole('region', { name: `Queues for ${serviceName}` })
+  await queues.getByText('Pause new joins', { exact: true }).click()
+  await queues.getByLabel('Reason shown to customers').fill('Staff break')
+  await queues.getByRole('button', { name: 'Pause new joins' }).click()
+  await expect(queues.getByText('New joins paused')).toBeVisible()
+
+  const customer = await browser.newPage()
+  try {
+    await signIn(customer, 'customer@quevo.local', customerPassword)
+    await customer.goto('/customer')
+    await customer.getByRole('radio', { name: serviceName }).check()
+    await expect(customer.getByText('Main queue is paused for new tickets: Staff break')).toBeVisible()
+    await expect(customer.getByRole('button', { name: 'Join queue' })).toBeDisabled()
+
+    await queues.getByRole('button', { name: 'Resume new joins' }).click()
+    await expect(queues.getByText('Pause new joins', { exact: true })).toBeVisible()
+    await customer.reload()
+    await customer.getByRole('radio', { name: serviceName }).check()
+    await expect(customer.getByRole('button', { name: 'Join queue' })).toBeEnabled()
+  } finally {
+    await customer.close()
+  }
+})

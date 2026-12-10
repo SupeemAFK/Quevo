@@ -282,6 +282,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manager/branches/{branchId}/queues/{queueId}/join-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pause or resume joins on a queue */
+        put: operations["putManagerQueueJoinControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manager/branches/{branchId}/services": {
         parameters: {
             query?: never;
@@ -759,6 +776,7 @@ export interface components {
         "queue.ManagedBranch": {
             id: string;
             name: string;
+            timezone?: string;
         };
         "queue.ManagedBranchesResponse": {
             items: components["schemas"]["queue.ManagedBranch"][];
@@ -793,6 +811,9 @@ export interface components {
             id: string;
             name: string;
             operatorIds: string[];
+            pauseReason?: string;
+            paused?: boolean;
+            resumeAt?: string;
             serviceId: string;
         };
         "queue.ManagerQueuesResponse": {
@@ -858,6 +879,9 @@ export interface components {
             id: string;
             /** @example Main queue */
             name: string;
+            pauseReason?: string;
+            paused?: boolean;
+            resumeAt?: string;
         };
         "queue.ServiceRequestAnswer": {
             label: string;
@@ -962,6 +986,12 @@ export interface components {
         "queue.createQueueRequest": {
             /** @example Priority queue */
             name: string;
+        };
+        "queue.queueJoinControlRequest": {
+            paused: boolean;
+            reason?: string;
+            /** @example 2026-12-11T15:30 */
+            resumeLocalAt?: string;
         };
         "queue.setCounterAssignmentsRequest": {
             operatorIds: string[];
@@ -1845,6 +1875,79 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["queue.setQueueAssignmentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    putManagerQueueJoinControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Queue ID */
+                queueId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Pause state and optional branch-local resume time */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["queue.queueJoinControlRequest"];
             };
         };
         responses: {

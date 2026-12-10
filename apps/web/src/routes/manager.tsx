@@ -23,6 +23,7 @@ import {
   managedServicesOptions,
   setCounterAssignments,
   setQueueAssignments,
+  setQueueJoinControl,
   updateManagedCounter,
   updateManagedQueue,
   updateManagedService,
@@ -167,6 +168,14 @@ function ManagerPage() {
         {branchID && !services.isPending && !services.isError ? (
           <ManagerQueuesCounters
             branchName={selectedBranch?.name ?? 'this branch'}
+            branchTimezone={selectedBranch?.timezone ?? 'UTC'}
+            onSetJoinControl={(queue, paused, reason, resumeLocalAt) =>
+              queueCounterSave.mutate(() =>
+                setQueueJoinControl({
+                  data: { branchId: branchID, queueId: queue.id, paused, reason, resumeLocalAt },
+                }),
+              )
+            }
             busy={queueCounterSave.isPending}
             counters={counters.data ?? []}
             error={queueError}

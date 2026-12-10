@@ -15,6 +15,7 @@ import (
 type ServiceQueueResponse struct {
 	ID   string `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
 	Name string `json:"name" binding:"required" example:"Main queue"`
+	QueuePause
 }
 
 type ServiceResponse struct {
@@ -202,6 +203,10 @@ func (h Handler) joinQueue(c *gin.Context) {
 	}
 	if errors.Is(err, ErrServiceUnavailable) {
 		writeQueueError(c, http.StatusNotFound, "service_not_found", "The selected service is not available")
+		return
+	}
+	if errors.Is(err, ErrQueuePaused) {
+		writeQueueError(c, http.StatusConflict, "queue_paused", "This queue is temporarily paused for new tickets.")
 		return
 	}
 	if errors.Is(err, ErrActiveTicket) {

@@ -67,6 +67,7 @@ export const joinQueue = createServerFn({ method: 'POST' })
       },
     )
 
+    if (error?.code === 'queue_paused') throw new Error(error.message)
     if (response.status === 409) {
       throw new Error('You already have an active ticket for this service today.')
     }

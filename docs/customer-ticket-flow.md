@@ -4,6 +4,8 @@ Customers see their active tickets first. If one active service is available, it
 
 Service choices use a clear bordered selected state with service and branch icons. Active-ticket rows enter and reorder with short layout transitions. The ticket view gives the number and status the strongest hierarchy, pairs status labels with recognizable icons, and uses the branch and business date as supporting details.
 
+A queue can temporarily pause new joins. Paused queues show the reason when one is available, and customers can choose another queue. Existing tickets continue through the normal flow.
+
 Queue joining remains a typed server-function request to the existing API. The UI disables the action while the request is pending, redirects to the assigned ticket after success, and shows an API conflict if a second browser or concurrent request already created an active ticket. The active-ticket query is refreshed when the customer revisits the join page so terminal tickets are not treated as active indefinitely.
 
 ## Ticket status

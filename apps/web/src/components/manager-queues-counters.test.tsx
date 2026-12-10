@@ -18,6 +18,7 @@ function renderSection(overrides: Partial<Parameters<typeof ManagerQueuesCounter
   const handlers = {
     onCreateQueue: vi.fn(),
     onUpdateQueue: vi.fn(),
+    onSetJoinControl: vi.fn(),
     onSetQueueOperators: vi.fn(),
     onCreateCounter: vi.fn(),
     onUpdateCounter: vi.fn(),
@@ -26,6 +27,7 @@ function renderSection(overrides: Partial<Parameters<typeof ManagerQueuesCounter
   render(
     <ManagerQueuesCounters
       branchName="Demo Branch"
+      branchTimezone="UTC"
       busy={false}
       counters={counters}
       error=""
@@ -41,7 +43,7 @@ function renderSection(overrides: Partial<Parameters<typeof ManagerQueuesCounter
 }
 
 describe('ManagerQueuesCounters', () => {
-  it('renames and pauses queues, and assigns operators per queue', async () => {
+  it('renames and disables queues, and assigns operators per queue', async () => {
     const user = userEvent.setup()
     const { onUpdateQueue, onSetQueueOperators } = renderSection()
 
@@ -54,7 +56,7 @@ describe('ManagerQueuesCounters', () => {
     await user.click(screen.getAllByRole('button', { name: 'Rename' })[1])
     expect(onUpdateQueue).toHaveBeenCalledWith(queues[1], 'Express', true)
 
-    await user.click(screen.getAllByRole('button', { name: 'Pause queue' })[1])
+    await user.click(screen.getAllByRole('button', { name: 'Disable queue' })[1])
     expect(onUpdateQueue).toHaveBeenCalledWith(queues[1], 'Priority', false)
 
     // Priority already has op-1 assigned.

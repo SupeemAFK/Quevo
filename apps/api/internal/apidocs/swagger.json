@@ -243,6 +243,9 @@
                     },
                     "name": {
                         "type": "string"
+                    },
+                    "timezone": {
+                        "type": "string"
                     }
                 },
                 "required": [
@@ -397,6 +400,15 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "pauseReason": {
+                        "type": "string"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "resumeAt": {
+                        "type": "string"
                     },
                     "serviceId": {
                         "type": "string"
@@ -645,6 +657,15 @@
                     },
                     "name": {
                         "example": "Main queue",
+                        "type": "string"
+                    },
+                    "pauseReason": {
+                        "type": "string"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "resumeAt": {
                         "type": "string"
                     }
                 },
@@ -991,6 +1012,24 @@
                 },
                 "required": [
                     "name"
+                ],
+                "type": "object"
+            },
+            "queue.queueJoinControlRequest": {
+                "properties": {
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "resumeLocalAt": {
+                        "example": "2026-12-11T15:30",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "paused"
                 ],
                 "type": "object"
             },
@@ -2316,6 +2355,110 @@
                     }
                 ],
                 "summary": "Replace queue operator assignments",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/queues/{queueId}/join-control": {
+            "put": {
+                "operationId": "putManagerQueueJoinControl",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Queue ID",
+                        "in": "path",
+                        "name": "queueId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.queueJoinControlRequest",
+                                "summary": "request",
+                                "description": "Pause state and optional branch-local resume time"
+                            }
+                        }
+                    },
+                    "description": "Pause state and optional branch-local resume time",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Pause or resume joins on a queue",
                 "tags": [
                     "manager"
                 ]

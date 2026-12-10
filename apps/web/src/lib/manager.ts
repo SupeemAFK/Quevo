@@ -390,3 +390,27 @@ export const saveServiceRequestForm = createServerFn({ method: 'POST' })
     if (!response.ok || !data) throw new Error(error?.message ?? 'Could not save the request form.')
     return data
   })
+
+export const setQueueJoinControl = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      branchId: string
+      queueId: string
+      paused: boolean
+      reason?: string
+      resumeLocalAt?: string
+    }) => data,
+  )
+  .handler(async ({ data: { branchId, queueId, ...body } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/queues/{queueId}/join-control',
+      {
+        params: { path: { branchId, queueId } },
+        body,
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok)
+      throw new Error(error?.message ?? 'Could not change whether the queue accepts new tickets.')
+  })
