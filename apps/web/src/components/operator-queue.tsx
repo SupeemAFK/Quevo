@@ -164,7 +164,7 @@ export function OperatorQueue({
                 {current ? (
                   <motion.div
                     animate={{ opacity: 1 }}
-                    className="flex min-w-0 flex-col gap-6 sm:flex-row sm:items-end sm:justify-between"
+                    className="flex min-w-0 flex-col gap-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between"
                     exit={motionExit}
                     initial={motionInitial}
                     key={current.id}
@@ -195,7 +195,7 @@ export function OperatorQueue({
                         </div>
                       ) : null}
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-3">
+                    <div className="flex min-w-0 max-w-full flex-wrap gap-3">
                       {current.status === 'PENDING' ? (
                         <>
                           <Button

@@ -67,18 +67,22 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                     />
                   ) : null}
-                  <span className="flex items-center justify-between gap-2 truncate">
-                    <span className="flex items-center gap-2 truncate">
-                      <Layers3 aria-hidden="true" className="shrink-0" size={16} />
+                  <span className="flex items-start gap-2">
+                    <Layers3 aria-hidden="true" className="mt-0.5 shrink-0" size={16} />
+                    <span className="min-w-0 flex-1 break-words">
                       {queue.serviceName} · {queue.queueName}
                     </span>
                     {active ? (
-                      <Check aria-hidden="true" className="shrink-0 text-brand-green" size={16} />
+                      <Check
+                        aria-hidden="true"
+                        className="mt-0.5 shrink-0 text-brand-green"
+                        size={16}
+                      />
                     ) : null}
                   </span>
-                  <span className="mt-1 flex items-center gap-1.5 truncate text-sm font-normal text-muted-foreground">
-                    <MapPin aria-hidden="true" size={13} />
-                    {queue.branchName}
+                  <span className="mt-1 flex items-start gap-1.5 text-sm font-normal text-muted-foreground">
+                    <MapPin aria-hidden="true" className="mt-0.5 shrink-0" size={13} />
+                    <span className="min-w-0 break-words">{queue.branchName}</span>
                   </span>
                 </motion.button>
               </li>

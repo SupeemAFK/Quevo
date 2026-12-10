@@ -232,6 +232,22 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await expect(operator.getByRole('heading', { name: 'Request answers' })).toBeVisible()
     await expect(operator.getByText('Please review the address.')).toBeVisible()
     await expect(operator.getByText(/Second line of visit details/)).toBeVisible()
+    const currentTicket = operator.getByRole('region', { name: 'Current ticket' })
+    await expect(currentTicket.getByRole('button', { name: 'Transfer ticket' })).toBeVisible()
+    for (const width of [1388, 320]) {
+      await operator.setViewportSize({ width, height: 900 })
+      await expect
+        .poll(() =>
+          currentTicket.evaluate((panel) => {
+            const bounds = panel.getBoundingClientRect()
+            return Array.from(panel.querySelectorAll('button')).every((button) => {
+              const action = button.getBoundingClientRect()
+              return action.left >= bounds.left && action.right <= bounds.right
+            })
+          }),
+        )
+        .toBe(true)
+    }
     await operator.getByRole('button', { name: 'Skip ticket' }).click()
     await expect(operator.getByText('Ticket skipped.')).toBeVisible()
   } finally {
