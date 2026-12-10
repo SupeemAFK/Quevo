@@ -67,6 +67,7 @@ export const joinQueue = createServerFn({ method: 'POST' })
       },
     )
 
+    if (error?.code === 'queue_paused') throw new Error(error.message)
     if (response.status === 409) {
       throw new Error('You already have an active ticket for this service today.')
     }
@@ -127,4 +128,21 @@ export const customerTicketOptions = (customerID: string, ticketId: string) =>
   queryOptions({
     queryKey: ['customer', customerID, 'tickets', ticketId],
     queryFn: () => getCustomerTicket({ data: ticketId }),
+  })
+
+export const submitTicketFeedback = createServerFn({ method: 'POST' })
+  .validator((data: { ticketId: string; rating: number; comment?: string }) => data)
+  .handler(async ({ data: { ticketId, ...body } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/tickets/{ticketId}/feedback',
+      {
+        params: { path: { ticketId } },
+        body,
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok && error?.code !== 'feedback_already_submitted') {
+      throw new Error(error?.message ?? 'Could not submit your feedback. Please try again.')
+    }
   })

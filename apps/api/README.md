@@ -37,6 +37,8 @@ Zap writes structured JSON for application and HTTP request logs. Request logs i
 | `DATABASE_URL` | unset | PostgreSQL connection URL; leave unset to disable database initialization |
 | `DB_MAX_IDLE_CONNS` | `5` | Maximum idle database connections |
 | `DB_MAX_OPEN_CONNS` | `10` | Maximum open database connections |
+| `TICKET_FEEDBACK_WINDOW` | `168h` | Time after completion during which the owner can submit feedback |
+| `WAIT_ESTIMATE_LOOKBACK` | `168h` | Maximum age of recent completed tickets used to estimate wait |
 | `DB_CONN_MAX_LIFETIME` | `30m` | Maximum lifetime for a pooled database connection |
 | `SESSION_TTL` | `12h` | Lifetime for newly created sessions |
 

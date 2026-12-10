@@ -4,8 +4,10 @@ import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
+import { ManagerOperations } from '@/components/manager-operations'
 import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
+import { ManagerServiceFeedback } from '@/components/manager-service-feedback'
 import { ManagerServiceRequestForm } from '@/components/manager-service-request-form'
 import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
@@ -23,6 +25,7 @@ import {
   managedServicesOptions,
   setCounterAssignments,
   setQueueAssignments,
+  setQueueJoinControl,
   updateManagedCounter,
   updateManagedQueue,
   updateManagedService,
@@ -61,9 +64,10 @@ function ManagerPage() {
       setError('')
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: managedServicesOptions(branchID).queryKey,
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: managedServicesOptions(branchID).queryKey }),
+        queryClient.invalidateQueries({ queryKey: managedBranchQueuesOptions(branchID).queryKey }),
+      ])
       setNotice('Service catalog saved.')
     },
     onError: (cause) =>
@@ -167,6 +171,14 @@ function ManagerPage() {
         {branchID && !services.isPending && !services.isError ? (
           <ManagerQueuesCounters
             branchName={selectedBranch?.name ?? 'this branch'}
+            branchTimezone={selectedBranch?.timezone ?? 'UTC'}
+            onSetJoinControl={(queue, paused, reason, resumeLocalAt) =>
+              queueCounterSave.mutate(() =>
+                setQueueJoinControl({
+                  data: { branchId: branchID, queueId: queue.id, paused, reason, resumeLocalAt },
+                }),
+              )
+            }
             busy={queueCounterSave.isPending}
             counters={counters.data ?? []}
             error={queueError}
@@ -214,6 +226,13 @@ function ManagerPage() {
             services={services.data ?? []}
           />
         ) : null}
+        {branchID ? (
+          <ManagerOperations
+            key={`operations-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
+          />
+        ) : null}
         {branchID && services.data ? (
           <ManagerServiceRequestForm
             key={`request-form-${branchID}`}
@@ -227,6 +246,14 @@ function ManagerPage() {
             key={`summary-${branchID}`}
             managerId={user.id}
             branchId={branchID}
+            services={services.data}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceFeedback
+            key={`feedback-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
             services={services.data}
           />
         ) : null}

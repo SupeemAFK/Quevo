@@ -4,6 +4,8 @@ Customers see their active tickets first. If one active service is available, it
 
 Service choices use a clear bordered selected state with service and branch icons. Active-ticket rows enter and reorder with short layout transitions. The ticket view gives the number and status the strongest hierarchy, pairs status labels with recognizable icons, and uses the branch and business date as supporting details.
 
+A queue can temporarily pause new joins. Paused queues show the reason when one is available, and customers can choose another queue. Existing tickets continue through the normal flow.
+
 Queue joining remains a typed server-function request to the existing API. The UI disables the action while the request is pending, redirects to the assigned ticket after success, and shows an API conflict if a second browser or concurrent request already created an active ticket. The active-ticket query is refreshed when the customer revisits the join page so terminal tickets are not treated as active indefinitely.
 
 ## Ticket status
@@ -24,7 +26,11 @@ While a ticket is `WAITING`, the customer can choose **Leave queue**. A confirma
 
 The ticket page checks the API for status updates every 10 seconds while the page is visible and online. Polling pauses when the page is hidden or offline and resumes when it is visible and connected again. Customers can also choose **Refresh status**. If a refresh fails, the page keeps the last successful ticket status visible, shows an error, and offers the same refresh button for retry.
 
-Button feedback, the ticket number, and status icon use short transitions. The text state is available immediately and remains visible with reduced motion. The ticket displays the persisted status. The API currently provides neither queue position nor a wait-time estimate for customers.
+Button feedback, the ticket number, and status icon use short transitions. The text state is available immediately and remains visible with reduced motion. The ticket displays the persisted status. Waiting tickets show their position within their queue and business date. Estimated wait uses recent service times for tickets from the current branch business date and is unavailable until there have been five qualifying completions. For an earlier ticket, the page still shows the original business date and its queue position, with guidance to speak to the service desk.
+
+When the page detects a called ticket, it announces the call once in that tab. Customers can turn on sound or request browser notification permission from the ticket page. In-page call alerts remain available when browser notifications are unsupported or denied.
+
+Customers can rate a completed visit once while its feedback window is open. The service manager sees the aggregate rating and recent comments without customer identifiers.
 
 ## Validation
 

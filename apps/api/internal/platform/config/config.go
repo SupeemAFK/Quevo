@@ -11,12 +11,14 @@ import (
 )
 
 type Config struct {
-	Port              int
-	DatabaseURL       string
-	DBMaxIdleConns    int
-	DBMaxOpenConns    int
-	DBConnMaxLifetime time.Duration
-	SessionTTL        time.Duration
+	Port                 int
+	DatabaseURL          string
+	DBMaxIdleConns       int
+	DBMaxOpenConns       int
+	DBConnMaxLifetime    time.Duration
+	SessionTTL           time.Duration
+	WaitEstimateLookback time.Duration
+	FeedbackWindow       time.Duration
 }
 
 func Load() (Config, error) {
@@ -31,12 +33,14 @@ func Load() (Config, error) {
 		return values[key]
 	}
 	cfg := Config{
-		Port:              8080,
-		DBMaxIdleConns:    5,
-		DBMaxOpenConns:    10,
-		DBConnMaxLifetime: 30 * time.Minute,
-		SessionTTL:        12 * time.Hour,
-		DatabaseURL:       strings.TrimSpace(get("DATABASE_URL")),
+		Port:                 8080,
+		DBMaxIdleConns:       5,
+		DBMaxOpenConns:       10,
+		DBConnMaxLifetime:    30 * time.Minute,
+		SessionTTL:           12 * time.Hour,
+		WaitEstimateLookback: 7 * 24 * time.Hour,
+		FeedbackWindow:       7 * 24 * time.Hour,
+		DatabaseURL:          strings.TrimSpace(get("DATABASE_URL")),
 	}
 
 	if cfg.Port, err = intFromEnv(get, "PORT", cfg.Port); err != nil {
@@ -59,6 +63,19 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 
+	if cfg.WaitEstimateLookback, err = durationFromEnv(get, "WAIT_ESTIMATE_LOOKBACK", cfg.WaitEstimateLookback); err != nil {
+		return Config{}, err
+	}
+	if cfg.WaitEstimateLookback <= 0 {
+		return Config{}, fmt.Errorf("WAIT_ESTIMATE_LOOKBACK must be greater than 0")
+	}
+
+	if cfg.FeedbackWindow, err = durationFromEnv(get, "TICKET_FEEDBACK_WINDOW", cfg.FeedbackWindow); err != nil {
+		return Config{}, err
+	}
+	if cfg.FeedbackWindow <= 0 {
+		return Config{}, fmt.Errorf("TICKET_FEEDBACK_WINDOW must be greater than 0")
+	}
 	if cfg.Port < 1 || cfg.Port > 65535 {
 		return Config{}, fmt.Errorf("PORT must be between 1 and 65535")
 	}

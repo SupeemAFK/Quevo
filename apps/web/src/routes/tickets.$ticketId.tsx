@@ -4,6 +4,7 @@ import { ArrowLeft, RefreshCw, Ticket } from 'lucide-react'
 import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { CustomerTicketDetails } from '@/components/customer-ticket-details'
+import { CustomerTicketFeedback } from '@/components/customer-ticket-feedback'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
@@ -78,28 +79,39 @@ function CustomerTicketPage() {
         {ticketQuery.isPending ? (
           <LoadingMessage>Loading your ticket…</LoadingMessage>
         ) : ticket ? (
-          <CustomerTicketDetails
-            cancelError={cancelMutation.error?.message ?? ''}
-            cancelling={cancelMutation.isPending}
-            feedback={
-              ticketQuery.isRefetchError
-                ? {
-                    message:
-                      'Could not sync the latest status. Showing your last saved ticket; try refreshing again.',
-                    kind: 'error',
-                  }
-                : feedback
-            }
-            onCancel={() => {
-              if (cancelMutation.isPending) return
-              cancelMutation.reset()
-              setFeedback(null)
-              cancelMutation.mutate(ticket.id)
-            }}
-            onRefresh={() => void refreshStatus()}
-            refreshing={ticketQuery.isFetching}
-            ticket={ticket}
-          />
+          <div className="space-y-5">
+            <CustomerTicketDetails
+              cancelError={cancelMutation.error?.message ?? ''}
+              cancelling={cancelMutation.isPending}
+              feedback={
+                ticketQuery.isRefetchError
+                  ? {
+                      message:
+                        'Could not sync the latest status. Showing your last saved ticket; try refreshing again.',
+                      kind: 'error',
+                    }
+                  : feedback
+              }
+              onCancel={() => {
+                if (cancelMutation.isPending) return
+                cancelMutation.reset()
+                setFeedback(null)
+                cancelMutation.mutate(ticket.id)
+              }}
+              onRefresh={() => void refreshStatus()}
+              refreshing={ticketQuery.isFetching}
+              ticket={ticket}
+            />
+            <CustomerTicketFeedback
+              key={ticket.id}
+              ticket={ticket}
+              onSubmitted={() =>
+                queryClient.invalidateQueries({
+                  queryKey: customerTicketOptions(user.id, ticket.id).queryKey,
+                })
+              }
+            />
+          </div>
         ) : ticketQuery.isError ? (
           <div className="my-6 space-y-4">
             <FeedbackMessage kind="error">{ticketQuery.error.message}</FeedbackMessage>

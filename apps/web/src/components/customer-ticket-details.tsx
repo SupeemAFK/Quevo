@@ -10,6 +10,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
+import { CustomerCallAlert } from './customer-call-alert'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
 import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
@@ -51,8 +52,11 @@ export function CustomerTicketDetails({
 }: Props) {
   const prefersReducedMotion = usePrefersReducedMotion()
   const [confirmOpen, setConfirmOpen] = useState(false)
-  const guidance =
-    statusGuidance[ticket.status] ?? 'Refresh this page to check your ticket status again.'
+  const progress = ticket.status === 'WAITING' ? ticket.queueProgress : undefined
+  const currentBusinessDate = progress?.currentBusinessDate !== false
+  const guidance = currentBusinessDate
+    ? (statusGuidance[ticket.status] ?? 'Refresh this page to check your ticket status again.')
+    : 'This ticket belongs to a different business date. Please ask the service desk for help.'
 
   useEffect(() => {
     if (ticket.status !== 'WAITING') setConfirmOpen(false)
@@ -88,6 +92,8 @@ export function CustomerTicketDetails({
           </Button>
         </div>
 
+        {currentBusinessDate ? <CustomerCallAlert key={ticket.id} ticket={ticket} /> : null}
+
         <section
           aria-labelledby="ticket-number-heading"
           className="rounded-xl border bg-card p-5 shadow-sm sm:p-8"
@@ -120,7 +126,7 @@ export function CustomerTicketDetails({
             <AnimatePresence initial={false}>
               <motion.p
                 aria-atomic="true"
-                aria-live="polite"
+                aria-live={ticket.status === 'PENDING' ? undefined : 'polite'}
                 animate={{ opacity: 1, y: 0 }}
                 className="mt-3 max-w-2xl leading-6"
                 exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
@@ -132,6 +138,39 @@ export function CustomerTicketDetails({
               </motion.p>
             </AnimatePresence>
 
+            {progress ? (
+              <dl className="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-sm text-muted-foreground">
+                    {currentBusinessDate
+                      ? 'Queue position'
+                      : `Queue position on ${ticket.businessDate}`}
+                  </dt>
+                  <dd className="mt-1 font-semibold">
+                    {currentBusinessDate && progress.position === 1
+                      ? 'Next to be called'
+                      : progress.position}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">Estimated wait</dt>
+                  <dd className="mt-1">
+                    <span className="font-semibold">
+                      {currentBusinessDate && progress.estimateAvailable
+                        ? `About ${progress.estimatedWaitMinutes} min`
+                        : 'Unavailable'}
+                    </span>
+                    {currentBusinessDate ? (
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {currentBusinessDate && progress.estimateAvailable
+                          ? 'Based on recent service times. The actual wait may vary.'
+                          : 'There are too few recent completed visits to estimate your wait.'}
+                      </p>
+                    ) : null}
+                  </dd>
+                </div>
+              </dl>
+            ) : null}
             {onCancel && ticket.status === 'WAITING' ? (
               <div className="mt-5 border-t pt-4">
                 <p className="text-sm text-muted-foreground">No longer need service?</p>

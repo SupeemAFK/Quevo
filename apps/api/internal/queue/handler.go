@@ -15,6 +15,7 @@ import (
 type ServiceQueueResponse struct {
 	ID   string `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
 	Name string `json:"name" binding:"required" example:"Main queue"`
+	QueuePause
 }
 
 type ServiceResponse struct {
@@ -34,6 +35,13 @@ type CustomerTicketsResponse struct {
 	Items []TicketResponse `json:"items" binding:"required"`
 }
 
+type QueueProgress struct {
+	CurrentBusinessDate  bool   `json:"currentBusinessDate" binding:"required"`
+	Position             int64  `json:"position" binding:"required"`
+	EstimateAvailable    bool   `json:"estimateAvailable" binding:"required"`
+	EstimatedWaitMinutes *int64 `json:"estimatedWaitMinutes,omitempty"`
+}
+
 type TicketResponse struct {
 	ID             string                 `json:"id" binding:"required" example:"d6d26a41-5c50-4ca9-b4f7-e82d7558da79"`
 	BranchID       string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
@@ -46,6 +54,8 @@ type TicketResponse struct {
 	TicketNumber   string                 `json:"ticketNumber" binding:"required" example:"1"`
 	Status         string                 `json:"status" binding:"required" example:"WAITING"`
 	RequestAnswers []ServiceRequestAnswer `json:"requestAnswers,omitempty"`
+	QueueProgress  *QueueProgress         `json:"queueProgress,omitempty"`
+	FeedbackState  string                 `json:"feedbackState,omitempty" enums:"eligible,submitted,closed"`
 	JoinedAt       time.Time              `json:"joinedAt" binding:"required" example:"2026-11-07T12:00:00Z"`
 }
 
@@ -68,6 +78,7 @@ func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, reposito
 	customerRoutes.GET("/tickets/active", handler.listActiveTickets)
 	customerRoutes.GET("/tickets/:ticketID", handler.getTicket)
 	customerRoutes.POST("/tickets/:ticketID/cancel", handler.cancelTicket)
+	customerRoutes.POST("/tickets/:ticketID/feedback", handler.submitTicketFeedback)
 	registerOperatorRoutes(routes, authService, repository)
 	registerManagerRoutes(routes, authService, repository)
 }
@@ -195,6 +206,10 @@ func (h Handler) joinQueue(c *gin.Context) {
 	}
 	if errors.Is(err, ErrServiceUnavailable) {
 		writeQueueError(c, http.StatusNotFound, "service_not_found", "The selected service is not available")
+		return
+	}
+	if errors.Is(err, ErrQueuePaused) {
+		writeQueueError(c, http.StatusConflict, "queue_paused", "This queue is temporarily paused for new tickets.")
 		return
 	}
 	if errors.Is(err, ErrActiveTicket) {
@@ -352,8 +367,21 @@ func parsePathUUID(c *gin.Context, name string) (string, bool) {
 }
 
 func ticketResponse(ticket Ticket) TicketResponse {
+	var progress *QueueProgress
+	if ticket.QueuePosition.Valid {
+		progress = &QueueProgress{
+			CurrentBusinessDate: ticket.QueueCurrentBusinessDate,
+			Position:            ticket.QueuePosition.Int64,
+			EstimateAvailable:   ticket.EstimatedWaitMinutes.Valid,
+		}
+		if ticket.EstimatedWaitMinutes.Valid {
+			progress.EstimatedWaitMinutes = &ticket.EstimatedWaitMinutes.Int64
+		}
+	}
 	return TicketResponse{
-		ID: ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
+		QueueProgress: progress,
+		FeedbackState: ticket.FeedbackState,
+		ID:            ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
 		ServiceID: ticket.ServiceID, ServiceName: ticket.ServiceName,
 		QueueID: ticket.QueueID, QueueName: ticket.QueueName,
 		BusinessDate: ticket.BusinessDate.Format("2006-01-02"), TicketNumber: ticket.TicketNumber,

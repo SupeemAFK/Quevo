@@ -227,3 +227,48 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await operator.close()
   }
 })
+
+test('branch manager pauses and resumes new joins', async ({ browser, page }) => {
+  const serviceName = `E2E Pausable ${Date.now()}`
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  await page.getByLabel('New service name').fill(serviceName)
+  await page.getByRole('button', { name: 'Add service' }).click()
+  const queues = page.getByRole('region', { name: `Queues for ${serviceName}` })
+  await queues.locator('summary').filter({ hasText: 'Pause new joins' }).click()
+  await queues.getByLabel('Reason shown to customers').fill('Staff break')
+  await queues.getByRole('button', { name: 'Pause new joins' }).click()
+  await expect(queues.getByText('New joins paused')).toBeVisible()
+
+  const customer = await browser.newPage()
+  try {
+    await signIn(customer, 'customer@quevo.local', customerPassword)
+    await customer.goto('/customer')
+    await customer.getByRole('radio', { name: serviceName }).check()
+    await expect(customer.getByText('Main queue is paused for new tickets. Staff break')).toBeVisible()
+    await expect(customer.getByRole('button', { name: 'Join queue' })).toBeDisabled()
+
+    await queues.getByRole('button', { name: 'Resume new joins' }).click()
+    await expect(queues.locator('summary').filter({ hasText: 'Pause new joins' })).toBeVisible()
+    await customer.reload()
+    await customer.getByRole('radio', { name: serviceName }).check()
+    await expect(customer.getByRole('button', { name: 'Join queue' })).toBeEnabled()
+  } finally {
+    await customer.close()
+  }
+})
+
+test('branch manager can refresh operations and configure a wait alert', async ({ page }) => {
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  const operations = page.getByRole('region', { name: 'Live operations' })
+  await expect(operations.getByText('Enabled counters')).toBeVisible()
+  await operations.getByRole('button', { name: 'Refresh operations' }).click()
+  const queue = operations.getByRole('article', { name: 'General Service · Main queue' })
+  await expect(queue.getByText('Longest wait')).toBeVisible()
+  await queue.getByLabel('Wait alert threshold').fill('17')
+  await queue.getByRole('button', { name: 'Save threshold' }).click()
+  await expect(queue.getByText('Wait threshold saved.')).toBeVisible()
+  await page.reload()
+  await expect(queue.getByLabel('Wait alert threshold')).toHaveValue('17')
+})

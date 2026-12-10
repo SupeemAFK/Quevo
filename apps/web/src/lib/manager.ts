@@ -390,3 +390,76 @@ export const saveServiceRequestForm = createServerFn({ method: 'POST' })
     if (!response.ok || !data) throw new Error(error?.message ?? 'Could not save the request form.')
     return data
   })
+
+export const setQueueJoinControl = createServerFn({ method: 'POST' })
+  .validator(
+    (data: {
+      branchId: string
+      queueId: string
+      paused: boolean
+      reason?: string
+      resumeLocalAt?: string
+    }) => data,
+  )
+  .handler(async ({ data: { branchId, queueId, ...body } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/queues/{queueId}/join-control',
+      {
+        params: { path: { branchId, queueId } },
+        body,
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok)
+      throw new Error(error?.message ?? 'Could not change whether the queue accepts new tickets.')
+  })
+
+export const getBranchOperations = createServerFn({ method: 'GET' })
+  .validator((branchId: string) => branchId)
+  .handler(async ({ data: branchId }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/operations',
+      {
+        params: { path: { branchId } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) {
+      throw new Error(error?.message ?? 'Could not refresh branch operations.')
+    }
+    return data
+  })
+
+export const setQueueWaitThreshold = createServerFn({ method: 'POST' })
+  .validator((data: { branchId: string; queueId: string; minutes: number }) => data)
+  .handler(async ({ data: { branchId, queueId, minutes } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/queues/{queueId}/wait-threshold',
+      {
+        params: { path: { branchId, queueId } },
+        body: { minutes },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok) throw new Error(error?.message ?? 'Could not save the wait threshold.')
+  })
+
+export const getServiceFeedback = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; serviceId: string }) => data)
+  .handler(async ({ data: path }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services/{serviceId}/feedback',
+      {
+        params: { path },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) {
+      throw new Error(error?.message ?? 'Could not load service feedback.')
+    }
+    return data
+  })

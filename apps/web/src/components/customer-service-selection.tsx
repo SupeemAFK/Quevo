@@ -51,7 +51,7 @@ export function CustomerServiceSelection({
     services.find((service) => service.id === selectedServiceID) ?? singleService
   const selectedQueue: QueueOption | undefined =
     selectedService?.queues.find((queue) => queue.id === selectedQueueID) ??
-    selectedService?.queues[0]
+    selectedService?.queues.find((queue) => !queue.paused)
 
   useEffect(() => {
     if (!joining) joinStartedRef.current = false
@@ -66,6 +66,10 @@ export function CustomerServiceSelection({
           ? 'This service has no active queues right now.'
           : 'Select a service before joining the queue.',
       )
+      return
+    }
+    if (selectedQueue.paused) {
+      setSelectionError('This queue is paused. Choose another queue or try again later.')
       return
     }
     setSelectionError('')
@@ -274,6 +278,7 @@ export function CustomerServiceSelection({
                         className="size-5 shrink-0 accent-brand-green"
                         id={`queue-${queue.id}`}
                         name="queue"
+                        disabled={queue.paused}
                         onChange={() => {
                           setSelectedQueueID(queue.id)
                           setSelectionError('')
@@ -286,7 +291,14 @@ export function CustomerServiceSelection({
                           className="shrink-0 text-muted-foreground"
                           size={17}
                         />
-                        <span className="truncate">{queue.name}</span>
+                        <span className="min-w-0 break-words">
+                          {queue.name}
+                          {queue.paused ? (
+                            <span className="block text-sm font-normal text-muted-foreground">
+                              Paused for new tickets. {queue.pauseReason}
+                            </span>
+                          ) : null}
+                        </span>
                       </span>
                       {selected ? (
                         <span className="inline-flex items-center gap-1 text-sm font-medium text-brand-green">
@@ -302,6 +314,11 @@ export function CustomerServiceSelection({
           ) : selectedQueue ? (
             <p className="text-sm text-muted-foreground">
               Queue: <span className="font-medium text-foreground">{selectedQueue.name}</span>
+            </p>
+          ) : selectedService?.queues[0]?.paused ? (
+            <p className="text-sm text-muted-foreground">
+              {selectedService.queues[0].name} is paused for new tickets.{' '}
+              {selectedService.queues[0].pauseReason}
             </p>
           ) : selectedService ? (
             <p className="text-sm text-muted-foreground">
@@ -371,7 +388,7 @@ export function CustomerServiceSelection({
           ) : null}
           <Button
             className="min-h-12 w-full px-5 sm:w-auto"
-            disabled={joining || !selectedQueue}
+            disabled={joining || !selectedQueue || selectedQueue.paused}
             type="submit"
           >
             {joining ? 'Joining queue…' : 'Join queue'}
