@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -28,7 +29,7 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 	var services []AvailableService
 	query := r.db.WithContext(ctx).
 		Table("services AS s").
-		Select("s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name").
+		Select("s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name, s.service_request_fields").
 		Joins("JOIN branches AS b ON b.id = s.branch_id").
 		Where("s.active = ? AND EXISTS (SELECT 1 FROM service_queues AS q WHERE q.service_id = s.id AND q.branch_id = s.branch_id AND q.active = ?)", true, true)
 	if branchID != "" {
@@ -87,13 +88,14 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		var serviceActive, queueActive bool
 		var branchID, serviceID string
 		var branchBusinessDate time.Time
+		var rawFields []byte
 		err := tx.Raw(`SELECT q.branch_id::text, u.role, s.active, q.active, b.name, s.name, q.service_id::text, q.name,
-			(now() AT TIME ZONE b.timezone)::date
+			(now() AT TIME ZONE b.timezone)::date, s.service_request_fields
 			FROM service_queues q
 			JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 			JOIN branches b ON b.id = q.branch_id CROSS JOIN users u
-			WHERE q.id = ? AND q.branch_id = ? AND u.id = ?`, requestedQueueID, input.BranchID, input.CustomerID).
-			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate)
+			WHERE q.id = ? AND q.branch_id = ? AND u.id = ? FOR SHARE OF s`, requestedQueueID, input.BranchID, input.CustomerID).
+			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate, &rawFields)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrServiceUnavailable
 		}
@@ -108,6 +110,18 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		}
 		if input.ServiceID != "" && serviceID != input.ServiceID {
 			return ErrServiceUnavailable
+		}
+		var fields []ServiceRequestField
+		if err := json.Unmarshal(rawFields, &fields); err != nil {
+			return fmt.Errorf("decode service request form: %w", err)
+		}
+		ticket.RequestAnswers, err = validateServiceRequestAnswers(fields, input.RequestAnswers)
+		if err != nil {
+			return err
+		}
+		rawAnswers, err := json.Marshal(ticket.RequestAnswers)
+		if err != nil {
+			return err
 		}
 		dateValue := input.BusinessDate
 		if dateValue.IsZero() {
@@ -133,11 +147,11 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 			WHERE branch_id = ? AND queue_id = ? AND business_date = ?`, next, branchID, requestedQueueID, date).Error; err != nil {
 			return fmt.Errorf("advance queue sequence: %w", err)
 		}
-		err = tx.Raw(`INSERT INTO tickets (id, branch_id, service_id, queue_id, business_date, ticket_number, customer_id, status)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING')
+		err = tx.Raw(`INSERT INTO tickets (id, branch_id, service_id, queue_id, business_date, ticket_number, customer_id, status, service_request_answers)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING', ?::jsonb)
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
 			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`,
-			uuid.NewString(), branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID).Row().Scan(
+			uuid.NewString(), branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
 			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
 		if err != nil {
@@ -219,7 +233,7 @@ func findCustomerTicket(db *gorm.DB, customerID, ticketID string) (Ticket, error
 			t.queue_id::text AS queue_id, COALESCE(q.name, 'Main queue') AS queue_name, t.business_date,
 			t.ticket_number, t.customer_id::text AS customer_id,
 			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
-			t.called_at, t.cancelled_at`).
+			t.called_at, t.cancelled_at, t.service_request_answers`).
 		Joins("JOIN branches AS b ON b.id = t.branch_id").
 		Joins("JOIN services AS s ON s.id = t.service_id").
 		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
@@ -308,14 +322,18 @@ func (r *Repository) CallNext(ctx context.Context, input CallNextInput) (Ticket,
 		if err != nil {
 			return fmt.Errorf("select oldest waiting ticket: %w", err)
 		}
+		var rawAnswers []byte
 		err = tx.Raw(`UPDATE tickets SET status = 'PENDING', assigned_operator_id = ?, called_at = now()
 			WHERE id = ? AND status = 'WAITING'
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
-			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`, input.OperatorID, ticketID).Row().Scan(
+			customer_id::text, assigned_operator_id::text, status, joined_at, called_at, service_request_answers`, input.OperatorID, ticketID).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
-			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
+			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt, &rawAnswers)
 		if err != nil {
 			return fmt.Errorf("assign next ticket: %w", err)
+		}
+		if err := json.Unmarshal(rawAnswers, &ticket.RequestAnswers); err != nil {
+			return fmt.Errorf("decode called ticket request answers: %w", err)
 		}
 		if err := writeTicketEvent(tx, ticket.ID, "WAITING", "PENDING", input.OperatorID); err != nil {
 			return err

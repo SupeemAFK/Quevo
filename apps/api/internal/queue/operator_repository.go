@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -132,7 +133,7 @@ func (r *Repository) GetOperatorQueueByQueue(ctx context.Context, operatorID, br
 	}
 	var current Ticket
 	err = r.db.WithContext(ctx).Table("tickets AS t").
-		Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name").
+		Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name, t.service_request_answers").
 		Joins("JOIN service_queues AS q ON q.id = t.queue_id").
 		Where("t.branch_id = ? AND t.queue_id = ? AND t.assigned_operator_id = ? AND t.status IN ('PENDING', 'OPERATING')", branchID, queueID, operatorID).
 		Take(&current).Error
@@ -176,11 +177,15 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 		if status != expected {
 			return ErrInvalidTransition
 		}
+		var rawAnswers []byte
 		err = tx.Raw(update+` RETURNING id::text, ticket_number, status, business_date, joined_at,
-			queue_id::text, (SELECT q.name FROM service_queues q WHERE q.id = tickets.queue_id)`, ticketID).
-			Row().Scan(&ticket.ID, &ticket.TicketNumber, &ticket.Status, &ticket.BusinessDate, &ticket.JoinedAt, &ticket.QueueID, &ticket.QueueName)
+			queue_id::text, (SELECT q.name FROM service_queues q WHERE q.id = tickets.queue_id), service_request_answers`, ticketID).
+			Row().Scan(&ticket.ID, &ticket.TicketNumber, &ticket.Status, &ticket.BusinessDate, &ticket.JoinedAt, &ticket.QueueID, &ticket.QueueName, &rawAnswers)
 		if err != nil {
 			return fmt.Errorf("transition ticket to %s: %w", next, err)
+		}
+		if err := json.Unmarshal(rawAnswers, &ticket.RequestAnswers); err != nil {
+			return fmt.Errorf("decode assigned ticket request answers: %w", err)
 		}
 		if err := writeTicketEvent(tx, ticket.ID, status, next, operatorID); err != nil {
 			return err

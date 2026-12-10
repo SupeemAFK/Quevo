@@ -20,7 +20,11 @@ import { Button } from './ui/button'
 type ServiceOption = components['schemas']['queue.ServiceResponse']
 type QueueOption = components['schemas']['queue.ServiceQueueResponse']
 type ActiveTicket = components['schemas']['queue.TicketResponse']
-type JoinSelection = { service: ServiceOption; queueId?: string }
+type JoinSelection = {
+  service: ServiceOption
+  queueId?: string
+  requestAnswers?: Record<string, string>
+}
 
 type CustomerServiceSelectionProps = {
   services: ServiceOption[]
@@ -40,6 +44,7 @@ export function CustomerServiceSelection({
   const [selectedServiceID, setSelectedServiceID] = useState('')
   const [selectedQueueID, setSelectedQueueID] = useState('')
   const [selectionError, setSelectionError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const joinStartedRef = useRef(false)
   const singleService = services.length === 1 ? services[0] : undefined
   const selectedService =
@@ -64,8 +69,35 @@ export function CustomerServiceSelection({
       return
     }
     setSelectionError('')
+    const form = event.currentTarget
+    const data = new FormData(form)
+    const requestAnswers: Record<string, string> = {}
+    const errors: Record<string, string> = {}
+    for (const field of selectedService.requestFields ?? []) {
+      const value = String(data.get(field.id) ?? '').trim()
+      if (!value && field.required) {
+        errors[field.id] = 'Answer this question to continue.'
+      } else if (value && field.type === 'single_select' && !field.options?.includes(value)) {
+        errors[field.id] = 'Choose an available option.'
+      } else if (Array.from(value).length > 200) {
+        errors[field.id] = 'Use 200 characters or fewer.'
+      } else if (value) {
+        requestAnswers[field.id] = value
+      }
+    }
+    setFieldErrors(errors)
+    const firstInvalid = Object.keys(errors)[0]
+    if (firstInvalid) {
+      const control = form.elements.namedItem(firstInvalid)
+      if (control instanceof HTMLElement) control.focus()
+      return
+    }
     joinStartedRef.current = true
-    onJoin({ service: selectedService, queueId: selectedQueue.id })
+    onJoin({
+      service: selectedService,
+      queueId: selectedQueue.id,
+      ...(Object.keys(requestAnswers).length ? { requestAnswers } : {}),
+    })
   }
 
   return (
@@ -189,6 +221,7 @@ export function CustomerServiceSelection({
                         onChange={() => {
                           setSelectedServiceID(service.id)
                           setSelectedQueueID('')
+                          setFieldErrors({})
                           setSelectionError('')
                         }}
                         type="radio"
@@ -276,6 +309,58 @@ export function CustomerServiceSelection({
             </p>
           ) : null}
 
+          {selectedService?.requestFields?.length ? (
+            <fieldset className="space-y-4 border-y py-4" disabled={joining}>
+              <legend className="px-1 font-semibold">Request details</legend>
+              <p className="text-sm text-muted-foreground" id="request-privacy">
+                Keep your answers brief. Leave out account or card numbers, PINs, identity numbers,
+                income details, and other sensitive information.
+              </p>
+              {selectedService.requestFields.map((field) => {
+                const error = fieldErrors[field.id]
+                const props = {
+                  className: 'min-h-11 rounded-md border border-input bg-card px-3 text-sm',
+                  id: field.id,
+                  name: field.id,
+                  'aria-required': field.required,
+                  'aria-invalid': !!error,
+                  'aria-describedby': error
+                    ? `${field.id}-error request-privacy`
+                    : 'request-privacy',
+                  onChange: () => setFieldErrors((current) => ({ ...current, [field.id]: '' })),
+                }
+                return (
+                  <div className="grid max-w-xl gap-1.5" key={field.id}>
+                    <label className="text-sm font-medium" htmlFor={field.id}>
+                      {field.label}
+                      {field.required ? ' (required)' : ' (optional)'}
+                    </label>
+                    {field.type === 'single_select' ? (
+                      <select {...props} defaultValue="">
+                        <option value="">Choose an option</option>
+                        {field.options?.map((option) => (
+                          <option value={option} key={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input {...props} type="text" autoComplete="off" />
+                    )}
+                    {error ? (
+                      <p
+                        id={`${field.id}-error`}
+                        role="alert"
+                        className="text-sm text-status-danger"
+                      >
+                        {error}
+                      </p>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </fieldset>
+          ) : null}
           {joining ? <LoadingMessage>Joining queue…</LoadingMessage> : null}
           {selectionError ? <FeedbackMessage kind="error">{selectionError}</FeedbackMessage> : null}
           {error ? <FeedbackMessage kind="error">{error}</FeedbackMessage> : null}

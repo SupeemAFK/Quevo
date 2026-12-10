@@ -226,6 +226,12 @@
                     "queueId": {
                         "example": "10000000-0000-4000-8000-000000000002",
                         "type": "string"
+                    },
+                    "requestAnswers": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
                     }
                 },
                 "type": "object"
@@ -553,6 +559,13 @@
                     "queueName": {
                         "type": "string"
                     },
+                    "requestAnswers": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestAnswer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "status": {
                         "type": "string"
                     },
@@ -591,6 +604,21 @@
                 ],
                 "type": "object"
             },
+            "queue.SaveServiceRequestForm": {
+                "properties": {
+                    "fields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestFieldInput"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "fields"
+                ],
+                "type": "object"
+            },
             "queue.ServiceQueueResponse": {
                 "properties": {
                     "id": {
@@ -605,6 +633,101 @@
                 "required": [
                     "id",
                     "name"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestAnswer": {
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "label",
+                    "value"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestField": {
+                "properties": {
+                    "id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "label": {
+                        "maxLength": 80,
+                        "type": "string"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "required": {
+                        "type": "boolean"
+                    },
+                    "type": {
+                        "enum": [
+                            "single_select",
+                            "short_text"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label",
+                    "type"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestFieldInput": {
+                "properties": {
+                    "label": {
+                        "maxLength": 80,
+                        "type": "string"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "required": {
+                        "type": "boolean"
+                    },
+                    "type": {
+                        "enum": [
+                            "single_select",
+                            "short_text"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "label",
+                    "type"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestForm": {
+                "properties": {
+                    "fields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestField"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "fields"
                 ],
                 "type": "object"
             },
@@ -629,6 +752,13 @@
                     "queues": {
                         "items": {
                             "$ref": "#/components/schemas/queue.ServiceQueueResponse"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "requestFields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestField"
                         },
                         "type": "array",
                         "uniqueItems": false
@@ -664,6 +794,12 @@
                         "type": "integer"
                     }
                 },
+                "required": [
+                    "cancelled",
+                    "completed",
+                    "noShow",
+                    "skipped"
+                ],
                 "type": "object"
             },
             "queue.ServicesResponse": {
@@ -753,6 +889,13 @@
                     "queueName": {
                         "example": "Main queue",
                         "type": "string"
+                    },
+                    "requestAnswers": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestAnswer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "serviceId": {
                         "example": "10000000-0000-4000-8000-000000000002",
@@ -2581,6 +2724,233 @@
                     }
                 ],
                 "summary": "Create a queue",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/services/{serviceId}/request-form": {
+            "get": {
+                "operationId": "getManagerServiceRequestForm",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceRequestForm"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Read a managed service's request form",
+                "tags": [
+                    "manager"
+                ]
+            },
+            "put": {
+                "operationId": "putManagerServiceRequestForm",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.SaveServiceRequestForm",
+                                "summary": "body",
+                                "description": "Ordered field definitions"
+                            }
+                        }
+                    },
+                    "description": "Ordered field definitions",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceRequestForm"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Replace a managed service's ordered request fields",
                 "tags": [
                     "manager"
                 ]

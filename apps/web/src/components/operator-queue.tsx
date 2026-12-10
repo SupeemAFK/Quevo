@@ -18,6 +18,7 @@ import { type ReactNode, useCallback, useRef } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
 
@@ -352,6 +353,9 @@ export function OperatorQueue({
               <div className="mt-6">
                 <FeedbackMessage kind="error">{error}</FeedbackMessage>
               </div>
+            ) : null}
+            {current?.requestAnswers?.length ? (
+              <ServiceRequestAnswers answers={current.requestAnswers} />
             ) : null}
             {ticketHistory}
           </section>

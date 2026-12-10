@@ -155,3 +155,72 @@ test('manager can filter a service summary by UTC date', async ({ page }) => {
   await summary.getByLabel('End date (UTC)').fill('1999-12-31')
   await expect(summary.getByText('Enter a start date on or before the end date.')).toBeVisible()
 })
+
+test('manager configures scoped questions and assigned staff can read submitted answers', async ({
+  browser,
+  page,
+}) => {
+  test.setTimeout(90_000)
+  const serviceName = `E2E Request Forms ${Date.now()}`
+  const queueName = 'Request form desk'
+
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  await page.getByLabel('New service name').fill(serviceName)
+  await page.getByRole('button', { name: 'Add service' }).click()
+
+  const queues = page.getByRole('region', { name: `Queues for ${serviceName}` })
+  await queues.getByLabel(`New queue name for ${serviceName}`).fill(queueName)
+  await queues.getByRole('button', { name: 'Add queue' }).click()
+  const row = queues.locator('li', { hasText: queueName })
+  await row.getByRole('button', { name: /Operators \(/ }).click()
+  await row.getByRole('checkbox', { name: 'Handoff Operator' }).check()
+  await row.getByRole('button', { name: 'Save operators' }).click()
+
+  await page.getByText('Service request forms', { exact: true }).click()
+  await page.getByLabel('Request form service').selectOption({ label: serviceName })
+  await page.getByRole('button', { name: 'Add question' }).click()
+  const first = page.getByRole('group', { name: 'Question 1' })
+  await first.getByLabel('Question label').fill('Visit reason')
+  await first.getByLabel('Choices (one per line)').fill('Open\nUpdate')
+  await first.getByLabel('Required').check()
+  await page.getByRole('button', { name: 'Add question' }).click()
+  const second = page.getByRole('group', { name: 'Question 2' })
+  await second.getByLabel('Question label').fill('Short note')
+  await second.getByLabel('Answer type').selectOption('short_text')
+  await second.getByRole('button', { name: 'Move up' }).click()
+  await expect(first.getByLabel('Question label')).toHaveValue('Short note')
+  await page.getByRole('button', { name: 'Save request form' }).click()
+  await expect(page.getByText('Request form saved.')).toBeVisible()
+
+  const customer = await browser.newPage()
+  const operator = await browser.newPage()
+  try {
+    await signIn(customer, 'customer@quevo.local', customerPassword)
+    await customer.goto('/customer')
+    await customer.getByRole('radio', { name: serviceName }).check()
+    const reason = customer.getByLabel('Visit reason (required)')
+    await expect(reason).toBeVisible()
+    await customer.getByRole('button', { name: 'Join queue' }).click()
+    await expect(reason).toBeFocused()
+    await expect(customer.getByText('Answer this question to continue.')).toBeVisible()
+    await customer.getByLabel('Short note (optional)').fill('Please review the address.')
+    await reason.selectOption('Update')
+    await customer.getByRole('button', { name: 'Join queue' }).click()
+    await expect(customer.getByRole('heading', { name: 'Request answers' })).toBeVisible()
+    await expect(customer.getByText('Please review the address.')).toBeVisible()
+
+    await signIn(operator, 'handoff-operator@quevo.local', process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
+    await operator.goto('/operator')
+    await operator.getByRole('button', { name: new RegExp(`${serviceName} · ${queueName}`) }).click()
+    await expect(operator.getByText('Please review the address.')).toHaveCount(0)
+    await operator.getByRole('button', { name: 'Call next' }).click()
+    await expect(operator.getByRole('heading', { name: 'Request answers' })).toBeVisible()
+    await expect(operator.getByText('Please review the address.')).toBeVisible()
+    await operator.getByRole('button', { name: 'Skip ticket' }).click()
+    await expect(operator.getByText('Ticket skipped.')).toBeVisible()
+  } finally {
+    await customer.close()
+    await operator.close()
+  }
+})

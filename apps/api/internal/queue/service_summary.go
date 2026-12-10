@@ -12,12 +12,12 @@ import (
 )
 
 type ServiceSummary struct {
-	Completed             int64    `json:"completed"`
-	Skipped               int64    `json:"skipped"`
-	Cancelled             int64    `json:"cancelled"`
-	NoShow                int64    `json:"noShow"`
-	AverageWaitSeconds    *float64 `json:"averageWaitSeconds"`
-	AverageServiceSeconds *float64 `json:"averageServiceSeconds"`
+	Completed             int64    `json:"completed" binding:"required"`
+	Skipped               int64    `json:"skipped" binding:"required"`
+	Cancelled             int64    `json:"cancelled" binding:"required"`
+	NoShow                int64    `json:"noShow" binding:"required"`
+	AverageWaitSeconds    *float64 `json:"averageWaitSeconds,omitempty"`
+	AverageServiceSeconds *float64 `json:"averageServiceSeconds,omitempty"`
 }
 
 func (r *Repository) ServiceSummary(ctx context.Context, managerID, branchID, serviceID string, from, to time.Time) (ServiceSummary, error) {
@@ -50,6 +50,7 @@ func (r *Repository) ServiceSummary(ctx context.Context, managerID, branchID, se
 // managerGetSummary returns branch-scoped service outcomes for a date range.
 // @Summary Get service summary
 // @Tags manager
+// @Produce json
 // @ID getManagerServiceSummary
 // @Param branchId path string true "Branch ID" format(uuid)
 // @Param serviceId path string true "Service ID" format(uuid)

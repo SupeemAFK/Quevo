@@ -28,8 +28,12 @@ function CustomerServicesPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const joinMutation = useMutation({
-    mutationFn: (selection: { branchId: string; serviceId: string; queueId?: string }) =>
-      joinQueue({ data: selection }),
+    mutationFn: (selection: {
+      branchId: string
+      serviceId: string
+      queueId?: string
+      requestAnswers?: Record<string, string>
+    }) => joinQueue({ data: selection }),
     onError: async () => {
       await queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
     },
@@ -96,9 +100,14 @@ function CustomerServicesPage() {
             error={joinMutation.error?.message ?? ''}
             activeTickets={queueQuery.data.activeTickets}
             joining={joinMutation.isPending}
-            onJoin={({ service, queueId }) => {
+            onJoin={({ service, queueId, requestAnswers }) => {
               joinMutation.reset()
-              joinMutation.mutate({ branchId: service.branchId, serviceId: service.id, queueId })
+              joinMutation.mutate({
+                branchId: service.branchId,
+                serviceId: service.id,
+                queueId,
+                requestAnswers,
+              })
             }}
             services={queueQuery.data.services}
           />

@@ -6,6 +6,7 @@ import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
+import { ManagerServiceRequestForm } from '@/components/manager-service-request-form'
 import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
 import { ManagerTicketHistory } from '@/components/ticket-history'
@@ -211,6 +212,14 @@ function ManagerPage() {
             operators={operators.data ?? []}
             queues={queues.data ?? []}
             services={services.data ?? []}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceRequestForm
+            key={branchID}
+            branchId={branchID}
+            managerId={user.id}
+            services={services.data}
           />
         ) : null}
         {branchID && services.data ? (
