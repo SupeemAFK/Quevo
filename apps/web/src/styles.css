@@ -280,7 +280,7 @@
   content: "";
   pointer-events: none;
   background: radial-gradient(
-    ellipse 235px 118px at var(--ticket-shine-x, 50%) var(--ticket-shine-y, 50%),
+    circle 235px at var(--ticket-shine-x, 50%) var(--ticket-shine-y, 50%),
     var(--ticket-shine),
     transparent
   );
