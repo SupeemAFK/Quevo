@@ -28,6 +28,8 @@ The ticket page checks the API for status updates every 10 seconds while the pag
 
 Button feedback, the ticket number, and status icon use short transitions. The text state is available immediately and remains visible with reduced motion. The ticket displays the persisted status. Waiting tickets show their position within their queue and business date. Estimated wait uses recent service times and is unavailable until there have been five qualifying completions.
 
+When the page detects a called ticket, it announces the call once in that tab. Customers can turn on sound or request browser notification permission from the ticket page. In-page call alerts remain available when browser notifications are unsupported or denied.
+
 ## Validation
 
 - Component tests cover one-service auto-selection, multiple-service choice, duplicate prevention, join errors, active-ticket recovery, all ticket-state guidance, cancellation confirmation and errors, manual refresh, and reduced-motion-safe status transitions.

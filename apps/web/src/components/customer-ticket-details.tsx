@@ -10,6 +10,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
+import { CustomerCallAlert } from './customer-call-alert'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
 import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
@@ -88,6 +89,8 @@ export function CustomerTicketDetails({
           </Button>
         </div>
 
+        <CustomerCallAlert key={ticket.id} ticket={ticket} />
+
         <section
           aria-labelledby="ticket-number-heading"
           className="rounded-xl border bg-card p-5 shadow-sm sm:p-8"
@@ -120,7 +123,7 @@ export function CustomerTicketDetails({
             <AnimatePresence initial={false}>
               <motion.p
                 aria-atomic="true"
-                aria-live="polite"
+                aria-live={ticket.status === 'PENDING' ? undefined : 'polite'}
                 animate={{ opacity: 1, y: 0 }}
                 className="mt-3 max-w-2xl leading-6"
                 exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
@@ -144,16 +147,18 @@ export function CustomerTicketDetails({
                 </div>
                 <div>
                   <dt className="text-sm text-muted-foreground">Estimated wait</dt>
-                  <dd className="mt-1 font-semibold">
-                    {ticket.queueProgress.estimateAvailable
-                      ? `About ${ticket.queueProgress.estimatedWaitMinutes} min`
-                      : 'Unavailable'}
+                  <dd className="mt-1">
+                    <span className="font-semibold">
+                      {ticket.queueProgress.estimateAvailable
+                        ? `About ${ticket.queueProgress.estimatedWaitMinutes} min`
+                        : 'Unavailable'}
+                    </span>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {ticket.queueProgress.estimateAvailable
+                        ? 'Based on recent service times. The actual wait may vary.'
+                        : 'There are too few recent completed visits to estimate your wait.'}
+                    </p>
                   </dd>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {ticket.queueProgress.estimateAvailable
-                      ? 'Based on recent service times. The actual wait may vary.'
-                      : 'There are too few recent completed visits to estimate your wait.'}
-                  </p>
                 </div>
               </dl>
             ) : null}
