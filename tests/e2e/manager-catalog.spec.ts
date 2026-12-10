@@ -257,3 +257,18 @@ test('branch manager pauses and resumes new joins', async ({ browser, page }) =>
     await customer.close()
   }
 })
+
+test('branch manager can refresh operations and configure a wait alert', async ({ page }) => {
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  const operations = page.getByRole('region', { name: 'Live operations' })
+  await expect(operations.getByText('Enabled counters')).toBeVisible()
+  await operations.getByRole('button', { name: 'Refresh operations' }).click()
+  const queue = operations.getByRole('article', { name: 'General Service · Main queue' })
+  await expect(queue.getByText('Longest wait')).toBeVisible()
+  await queue.getByLabel('Wait alert threshold').fill('17')
+  await queue.getByRole('button', { name: 'Save threshold' }).click()
+  await expect(queue.getByText('Wait threshold saved.')).toBeVisible()
+  await page.reload()
+  await expect(queue.getByLabel('Wait alert threshold')).toHaveValue('17')
+})

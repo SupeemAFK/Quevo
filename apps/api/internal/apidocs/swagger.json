@@ -119,6 +119,41 @@
                 ],
                 "type": "object"
             },
+            "queue.BranchOperations": {
+                "properties": {
+                    "alertCount": {
+                        "type": "integer"
+                    },
+                    "assignedOperators": {
+                        "type": "integer"
+                    },
+                    "businessDate": {
+                        "type": "string"
+                    },
+                    "enabledCounters": {
+                        "type": "integer"
+                    },
+                    "queues": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.QueueOperations"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "alertCount",
+                    "assignedOperators",
+                    "businessDate",
+                    "enabledCounters",
+                    "queues",
+                    "timezone"
+                ],
+                "type": "object"
+            },
             "queue.CreateManagedServiceRequest": {
                 "properties": {
                     "name": {
@@ -616,6 +651,69 @@
                 ],
                 "type": "object"
             },
+            "queue.QueueOperations": {
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "called": {
+                        "type": "integer"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "inService": {
+                        "type": "integer"
+                    },
+                    "longestWaitSeconds": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "noShow": {
+                        "type": "integer"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "serviceName": {
+                        "type": "string"
+                    },
+                    "waitAlert": {
+                        "type": "boolean"
+                    },
+                    "waitThresholdMinutes": {
+                        "type": "integer"
+                    },
+                    "waiting": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "active",
+                    "called",
+                    "cancelled",
+                    "completed",
+                    "id",
+                    "inService",
+                    "longestWaitSeconds",
+                    "name",
+                    "noShow",
+                    "paused",
+                    "serviceName",
+                    "waitAlert",
+                    "waitThresholdMinutes",
+                    "waiting"
+                ],
+                "type": "object"
+            },
             "queue.QueueProgress": {
                 "properties": {
                     "estimateAvailable": {
@@ -1102,6 +1200,19 @@
                 "required": [
                     "active",
                     "name"
+                ],
+                "type": "object"
+            },
+            "queue.waitThresholdRequest": {
+                "properties": {
+                    "minutes": {
+                        "maximum": 1440,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "minutes"
                 ],
                 "type": "object"
             }
@@ -1993,6 +2104,84 @@
                 ]
             }
         },
+        "/manager/branches/{branchId}/operations": {
+            "get": {
+                "operationId": "getManagerBranchOperations",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.BranchOperations"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get the current branch operations dashboard",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
         "/manager/branches/{branchId}/operators": {
             "get": {
                 "description": "Returns operators in this branch that can be granted queue or counter assignments.",
@@ -2459,6 +2648,110 @@
                     }
                 ],
                 "summary": "Pause or resume joins on a queue",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/queues/{queueId}/wait-threshold": {
+            "put": {
+                "operationId": "putManagerQueueWaitThreshold",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Queue ID",
+                        "in": "path",
+                        "name": "queueId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.waitThresholdRequest",
+                                "summary": "request",
+                                "description": "Wait threshold in minutes"
+                            }
+                        }
+                    },
+                    "description": "Wait threshold in minutes",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Set the wait alert threshold for a queue",
                 "tags": [
                     "manager"
                 ]

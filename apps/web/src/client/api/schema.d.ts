@@ -202,6 +202,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manager/branches/{branchId}/operations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the current branch operations dashboard */
+        get: operations["getManagerBranchOperations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manager/branches/{branchId}/operators": {
         parameters: {
             query?: never;
@@ -292,6 +309,23 @@ export interface paths {
         get?: never;
         /** Pause or resume joins on a queue */
         put: operations["putManagerQueueJoinControl"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manager/branches/{branchId}/queues/{queueId}/wait-threshold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set the wait alert threshold for a queue */
+        put: operations["putManagerQueueWaitThreshold"];
         post?: never;
         delete?: never;
         options?: never;
@@ -741,6 +775,14 @@ export interface components {
             /** @example healthy */
             status: string;
         };
+        "queue.BranchOperations": {
+            alertCount: number;
+            assignedOperators: number;
+            businessDate: string;
+            enabledCounters: number;
+            queues: components["schemas"]["queue.QueueOperations"][];
+            timezone: string;
+        };
         "queue.CreateManagedServiceRequest": {
             /** @example Account Opening */
             name: string;
@@ -865,6 +907,22 @@ export interface components {
             message: string;
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;
+        };
+        "queue.QueueOperations": {
+            active: boolean;
+            called: number;
+            cancelled: number;
+            completed: number;
+            id: string;
+            inService: number;
+            longestWaitSeconds: number;
+            name: string;
+            noShow: number;
+            paused: boolean;
+            serviceName: string;
+            waitAlert: boolean;
+            waitThresholdMinutes: number;
+            waiting: number;
         };
         "queue.QueueProgress": {
             estimateAvailable: boolean;
@@ -1011,6 +1069,9 @@ export interface components {
             active: boolean;
             /** @example Priority queue */
             name: string;
+        };
+        "queue.waitThresholdRequest": {
+            minutes: number;
         };
     };
     responses: never;
@@ -1674,6 +1735,65 @@ export interface operations {
             };
         };
     };
+    getManagerBranchOperations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.BranchOperations"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
     getManagerAssignableOperators: {
         parameters: {
             query?: never;
@@ -1948,6 +2068,79 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["queue.queueJoinControlRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    putManagerQueueWaitThreshold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Queue ID */
+                queueId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Wait threshold in minutes */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["queue.waitThresholdRequest"];
             };
         };
         responses: {

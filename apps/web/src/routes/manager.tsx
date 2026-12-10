@@ -4,6 +4,7 @@ import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
+import { ManagerOperations } from '@/components/manager-operations'
 import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
 import { ManagerServiceRequestForm } from '@/components/manager-service-request-form'
@@ -221,6 +222,13 @@ function ManagerPage() {
             operators={operators.data ?? []}
             queues={queues.data ?? []}
             services={services.data ?? []}
+          />
+        ) : null}
+        {branchID ? (
+          <ManagerOperations
+            key={`operations-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
           />
         ) : null}
         {branchID && services.data ? (
