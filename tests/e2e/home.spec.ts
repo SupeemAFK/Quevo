@@ -102,6 +102,21 @@ test('landing page explains Quevo and its sample queue stays local', async ({ pa
   expect(apiRequests).toEqual([])
 })
 
+test('landing artwork is visible on mobile and respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+
+  const artwork = page.locator('section[aria-labelledby="hero-heading"] > svg')
+  await expect(artwork).toBeVisible()
+  await expect(artwork.locator('animateMotion[dur="8s"]')).toHaveCount(1)
+  await expect(artwork.locator('animateMotion[dur="22s"]')).toHaveCount(1)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(artwork.locator('animateMotion')).toHaveCount(0)
+  await expect(artwork.getByText('A12', { exact: true }).first()).toBeVisible()
+})
+
 test('landing sample plays automatically and can be paused', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/')
