@@ -34,6 +34,8 @@ const statusGuidance: Record<string, string> = {
   OPERATING: 'Your service is in progress. Stay with the operator.',
   COMPLETED: 'Your service is complete.',
   SKIPPED: 'This ticket was skipped. Please speak with the service desk for guidance.',
+  NO_SHOW:
+    'The service team marked this ticket as no-show. You can join the queue again if you still need service.',
   CANCELLED: 'You cancelled this ticket. You can join the queue again if you still need service.',
 }
 
@@ -66,7 +68,7 @@ export function CustomerTicketDetails({
             </p>
             <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
               <RefreshCw aria-hidden="true" size={14} />
-              Status updates load when you open this page. Refresh to check again.
+              Status refreshes every 10 seconds while this page is visible and online.
             </p>
           </div>
           <Button
