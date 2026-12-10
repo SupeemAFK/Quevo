@@ -142,3 +142,16 @@ test('customers join the selected queue and operators finish assigned work after
   await customerPage.close()
   await operatorPage.close()
 })
+
+test('manager can filter a service summary by UTC date', async ({ page }) => {
+  await signIn(page, 'manager@quevo.local', managerPassword)
+  await page.goto('/manager')
+  const summary = page.getByRole('region', { name: 'Service summary' })
+  await summary.getByLabel('Summary service').selectOption({ label: 'General Service' })
+  await summary.getByLabel('Start date (UTC)').fill('2000-01-01')
+  await summary.getByLabel('End date (UTC)').fill('2000-01-02')
+  await expect(summary.getByText('No queue activity for this range.')).toBeVisible()
+  await expect(summary.getByText('Average wait')).toBeVisible()
+  await summary.getByLabel('End date (UTC)').fill('1999-12-31')
+  await expect(summary.getByText('Enter a start date on or before the end date.')).toBeVisible()
+})

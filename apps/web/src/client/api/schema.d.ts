@@ -329,6 +329,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/manager/branches/{branchId}/services/{serviceId}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get service summary */
+        get: operations["getManagerServiceSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operator/branches/{branchId}/queues/{queueId}/call-next": {
         parameters: {
             query?: never;
@@ -760,6 +777,14 @@ export interface components {
             /** @example General Service */
             name: string;
             queues: components["schemas"]["queue.ServiceQueueResponse"][];
+        };
+        "queue.ServiceSummary": {
+            averageServiceSeconds?: number;
+            averageWaitSeconds?: number;
+            cancelled?: number;
+            completed?: number;
+            noShow?: number;
+            skipped?: number;
         };
         "queue.ServicesResponse": {
             items: components["schemas"]["queue.ServiceResponse"][];
@@ -1985,6 +2010,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    getManagerServiceSummary: {
+        parameters: {
+            query: {
+                /** @description Start UTC date */
+                from: string;
+                /** @description End UTC date */
+                to: string;
+            };
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Service ID */
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.ServiceSummary"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };

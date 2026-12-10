@@ -66,6 +66,7 @@ func registerManagerRoutes(routes *gin.RouterGroup, service *auth.Service, repos
 	group.GET("/branches/:branchID/services", h.listManagedServices)
 	group.POST("/branches/:branchID/services", h.createManagedService)
 	group.PATCH("/branches/:branchID/services/:serviceID", h.updateManagedService)
+	group.GET("/branches/:branchID/services/:serviceID/summary", h.getServiceSummary)
 	registerQueueManagementRoutes(group, repository)
 }
 

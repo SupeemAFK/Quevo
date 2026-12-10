@@ -308,3 +308,19 @@ export const managedBranchQueuesOptions = (branchId: string) =>
     queryFn: () => getManagedQueues({ data: { branchId } }),
     enabled: Boolean(branchId),
   })
+
+export const getServiceSummary = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; serviceId: string; from: string; to: string }) => data)
+  .handler(async ({ data: { branchId, serviceId, from, to } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services/{serviceId}/summary',
+      {
+        params: { path: { branchId, serviceId }, query: { from, to } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data)
+      throw new Error(error?.message ?? 'Could not load this service summary. Please try again.')
+    return data
+  })
