@@ -1,0 +1,2 @@
+DROP INDEX tickets_completed_queue_time_idx;
+DROP INDEX tickets_waiting_queue_order_idx;

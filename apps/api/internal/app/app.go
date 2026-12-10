@@ -36,7 +36,7 @@ func New(cfg config.Config, logger *zap.Logger) (*App, error) {
 	var queueRepository *queue.Repository
 	if db != nil {
 		authService = auth.NewService(auth.NewGORMRepository(db), cfg.SessionTTL)
-		queueRepository = queue.NewRepository(db)
+		queueRepository = queue.NewRepository(db, queue.Settings{WaitEstimateLookback: cfg.WaitEstimateLookback})
 	}
 
 	server := &http.Server{

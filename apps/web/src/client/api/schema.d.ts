@@ -845,6 +845,11 @@ export interface components {
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;
         };
+        "queue.QueueProgress": {
+            estimateAvailable: boolean;
+            estimatedWaitMinutes?: number;
+            position: number;
+        };
         "queue.SaveServiceRequestForm": {
             fields: components["schemas"]["queue.ServiceRequestFieldInput"][];
         };
@@ -926,6 +931,7 @@ export interface components {
             queueId: string;
             /** @example Main queue */
             queueName: string;
+            queueProgress?: components["schemas"]["queue.QueueProgress"];
             requestAnswers?: components["schemas"]["queue.ServiceRequestAnswer"][];
             /** @example 10000000-0000-4000-8000-000000000002 */
             serviceId: string;

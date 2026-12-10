@@ -34,6 +34,12 @@ type CustomerTicketsResponse struct {
 	Items []TicketResponse `json:"items" binding:"required"`
 }
 
+type QueueProgress struct {
+	Position             int64  `json:"position" binding:"required"`
+	EstimateAvailable    bool   `json:"estimateAvailable" binding:"required"`
+	EstimatedWaitMinutes *int64 `json:"estimatedWaitMinutes,omitempty"`
+}
+
 type TicketResponse struct {
 	ID             string                 `json:"id" binding:"required" example:"d6d26a41-5c50-4ca9-b4f7-e82d7558da79"`
 	BranchID       string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
@@ -46,6 +52,7 @@ type TicketResponse struct {
 	TicketNumber   string                 `json:"ticketNumber" binding:"required" example:"1"`
 	Status         string                 `json:"status" binding:"required" example:"WAITING"`
 	RequestAnswers []ServiceRequestAnswer `json:"requestAnswers,omitempty"`
+	QueueProgress  *QueueProgress         `json:"queueProgress,omitempty"`
 	JoinedAt       time.Time              `json:"joinedAt" binding:"required" example:"2026-11-07T12:00:00Z"`
 }
 
@@ -352,8 +359,16 @@ func parsePathUUID(c *gin.Context, name string) (string, bool) {
 }
 
 func ticketResponse(ticket Ticket) TicketResponse {
+	var progress *QueueProgress
+	if ticket.QueuePosition.Valid {
+		progress = &QueueProgress{Position: ticket.QueuePosition.Int64, EstimateAvailable: ticket.EstimatedWaitMinutes.Valid}
+		if ticket.EstimatedWaitMinutes.Valid {
+			progress.EstimatedWaitMinutes = &ticket.EstimatedWaitMinutes.Int64
+		}
+	}
 	return TicketResponse{
-		ID: ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
+		QueueProgress: progress,
+		ID:            ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
 		ServiceID: ticket.ServiceID, ServiceName: ticket.ServiceName,
 		QueueID: ticket.QueueID, QueueName: ticket.QueueName,
 		BusinessDate: ticket.BusinessDate.Format("2006-01-02"), TicketNumber: ticket.TicketNumber,

@@ -132,6 +132,31 @@ export function CustomerTicketDetails({
               </motion.p>
             </AnimatePresence>
 
+            {ticket.status === 'WAITING' && ticket.queueProgress ? (
+              <dl className="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
+                <div>
+                  <dt className="text-sm text-muted-foreground">Queue position</dt>
+                  <dd className="mt-1 font-semibold">
+                    {ticket.queueProgress.position === 1
+                      ? 'Next to be called'
+                      : ticket.queueProgress.position}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-sm text-muted-foreground">Estimated wait</dt>
+                  <dd className="mt-1 font-semibold">
+                    {ticket.queueProgress.estimateAvailable
+                      ? `About ${ticket.queueProgress.estimatedWaitMinutes} min`
+                      : 'Unavailable'}
+                  </dd>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {ticket.queueProgress.estimateAvailable
+                      ? 'Based on recent service times. The actual wait may vary.'
+                      : 'There are too few recent completed visits to estimate your wait.'}
+                  </p>
+                </div>
+              </dl>
+            ) : null}
             {onCancel && ticket.status === 'WAITING' ? (
               <div className="mt-5 border-t pt-4">
                 <p className="text-sm text-muted-foreground">No longer need service?</p>

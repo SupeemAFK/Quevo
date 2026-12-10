@@ -104,6 +104,8 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(activeTicketLink).toBeVisible()
   await activeTicketLink.click()
   await expect(secondDevice.getByTestId('ticket-number')).toHaveText('1')
+  await expect(secondDevice.getByText('Next to be called')).toBeVisible()
+  await expect(secondDevice.getByText('Unavailable', { exact: true })).toBeVisible()
   const backToServices = secondDevice.getByRole('link', { name: 'Back to services' })
   await expect(backToServices).toHaveAttribute('href', '/customer')
   await backToServices.click()

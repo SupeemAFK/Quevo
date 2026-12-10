@@ -604,6 +604,24 @@
                 ],
                 "type": "object"
             },
+            "queue.QueueProgress": {
+                "properties": {
+                    "estimateAvailable": {
+                        "type": "boolean"
+                    },
+                    "estimatedWaitMinutes": {
+                        "type": "integer"
+                    },
+                    "position": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "estimateAvailable",
+                    "position"
+                ],
+                "type": "object"
+            },
             "queue.SaveServiceRequestForm": {
                 "properties": {
                     "fields": {
@@ -889,6 +907,9 @@
                     "queueName": {
                         "example": "Main queue",
                         "type": "string"
+                    },
+                    "queueProgress": {
+                        "$ref": "#/components/schemas/queue.QueueProgress"
                     },
                     "requestAnswers": {
                         "items": {

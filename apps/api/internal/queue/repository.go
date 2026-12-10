@@ -21,9 +21,25 @@ var (
 	ErrHandoffRecipientUnavailable = errors.New("handoff recipient is unavailable")
 )
 
-type Repository struct{ db *gorm.DB }
+type Settings struct {
+	WaitEstimateLookback time.Duration
+}
 
-func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
+type Repository struct {
+	db       *gorm.DB
+	settings Settings
+}
+
+func NewRepository(db *gorm.DB, settings ...Settings) *Repository {
+	repository := &Repository{db: db}
+	if len(settings) != 0 {
+		repository.settings = settings[0]
+	}
+	if repository.settings.WaitEstimateLookback <= 0 {
+		repository.settings.WaitEstimateLookback = 7 * 24 * time.Hour
+	}
+	return repository
+}
 
 func (r *Repository) ListAvailableServices(ctx context.Context, branchID string) ([]AvailableService, error) {
 	var services []AvailableService
@@ -173,7 +189,7 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 }
 
 func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {
-	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID)
+	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID, r.settings.WaitEstimateLookback)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Ticket{}, ErrTicketNotFound
 	}
@@ -212,7 +228,7 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 		if err := writeTicketEvent(tx, ticketID, status, "CANCELLED", customerID); err != nil {
 			return err
 		}
-		ticket, err = findCustomerTicket(tx, customerID, ticketID)
+		ticket, err = findCustomerTicket(tx, customerID, ticketID, 0)
 		if err != nil {
 			return fmt.Errorf("read cancelled ticket: %w", err)
 		}
@@ -224,16 +240,20 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 	return ticket, nil
 }
 
-func findCustomerTicket(db *gorm.DB, customerID, ticketID string) (Ticket, error) {
+func findCustomerTicket(db *gorm.DB, customerID, ticketID string, lookback time.Duration) (Ticket, error) {
 	var ticket Ticket
-	err := db.
-		Table("tickets AS t").
-		Select(`t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
+	columns := `t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
 			t.service_id::text AS service_id, s.name AS service_name,
 			t.queue_id::text AS queue_id, COALESCE(q.name, 'Main queue') AS queue_name, t.business_date,
 			t.ticket_number, t.customer_id::text AS customer_id,
 			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
-			t.called_at, t.cancelled_at, t.service_request_answers`).
+			t.called_at, t.cancelled_at, t.service_request_answers`
+	query := db.Table("tickets AS t")
+	if lookback > 0 {
+		columns += ", progress.position AS queue_position, progress.estimated_minutes AS estimated_wait_minutes"
+		query = query.Joins(waitingProgressSQL, lookback.Seconds())
+	}
+	err := query.Select(columns).
 		Joins("JOIN branches AS b ON b.id = t.branch_id").
 		Joins("JOIN services AS s ON s.id = t.service_id").
 		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
