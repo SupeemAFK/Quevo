@@ -16,15 +16,16 @@ import (
 var ErrInvalidTransition = errors.New("invalid ticket transition")
 
 type OperatorQueue struct {
-	BranchID     string
-	BranchName   string
-	ServiceID    string
-	ServiceName  string
-	QueueID      string
-	QueueName    string
-	BusinessDate string
-	WaitingCount int64
-	AssignedOnly bool
+	BranchID         string
+	BranchName       string
+	ServiceID        string
+	ServiceName      string
+	QueueID          string
+	QueueName        string
+	BusinessDate     string
+	WaitingCount     int64
+	AssignedOnly     bool
+	HasCurrentTicket bool
 }
 
 type OperatorQueueDetail struct {
@@ -76,7 +77,8 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		to_char((now() AT TIME ZONE b.timezone)::date, 'YYYY-MM-DD') AS business_date,
 		(SELECT count(*) FROM tickets t WHERE t.branch_id = b.id AND t.queue_id = q.id
 		 AND t.business_date = (now() AT TIME ZONE b.timezone)::date AND t.status = 'WAITING') AS waiting_count,
-		(NOT (`+OperatorQueueAuthSQL+`)) AS assigned_only
+		(NOT (`+OperatorQueueAuthSQL+`)) AS assigned_only,
+		`+operatorAssignedTicketSQL+` AS has_current_ticket
 		FROM service_queues q
 		JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 		JOIN branches b ON b.id = q.branch_id

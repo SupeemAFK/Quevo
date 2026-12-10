@@ -26,6 +26,7 @@ const passportQueue: QueueOption = {
   queueName: 'Main queue',
   businessDate: '2026-11-22',
   waitingCount: 0,
+  hasCurrentTicket: true,
 }
 
 describe('OperatorServiceNavigation', () => {
@@ -46,13 +47,17 @@ describe('OperatorServiceNavigation', () => {
       screen.getByRole('button', { name: /General Service.*Demo Branch.*1 waiting/ }),
     ).toHaveAttribute('aria-pressed', 'true')
     expect(
-      screen.getByRole('button', { name: /Passport Service.*City Branch.*0 waiting/ }),
+      screen.getByRole('button', {
+        name: /Passport Service.*City Branch.*0 waiting.*Current ticket/,
+      }),
     ).toHaveAttribute('aria-pressed', 'false')
 
     const mobileSelector = screen.getByRole('combobox', { name: 'Service' })
     expect(mobileSelector).toHaveClass('min-h-11')
     expect(screen.getByRole('option', { name: /^1 waiting.*General Service/ })).toBeInTheDocument()
-    expect(screen.getByRole('option', { name: /^0 waiting.*Passport Service/ })).toBeInTheDocument()
+    expect(
+      screen.getByRole('option', { name: /^Current ticket · 0 waiting.*Passport Service/ }),
+    ).toBeInTheDocument()
     await user.selectOptions(mobileSelector, 'branch-2:queue-2')
 
     expect(onSelect).toHaveBeenCalledWith(passportQueue)

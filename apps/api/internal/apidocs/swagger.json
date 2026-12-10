@@ -547,6 +547,9 @@
                     "businessDate": {
                         "type": "string"
                     },
+                    "hasCurrentTicket": {
+                        "type": "boolean"
+                    },
                     "queueId": {
                         "type": "string"
                     },

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowRightLeft, Inbox, PanelsTopLeft, RefreshCw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { OperatorQueue } from '@/components/operator-queue'
@@ -53,6 +53,7 @@ function OperatorPage() {
     ...operatorQueuesOptions(user.id),
     ...automaticRefreshOptions(pageActive),
   })
+  const queuePanelRef = useRef<HTMLDivElement>(null)
   const [selectedQueueID, setSelectedQueueID] = useState('')
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
@@ -61,6 +62,9 @@ function OperatorPage() {
   const [recipientOperatorID, setRecipientOperatorID] = useState('')
   const selected =
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
+  const currentQueue = queues.data?.find((queue) => queue.hasCurrentTicket)
+  const currentQueueElsewhere =
+    selected && currentQueue && queueKey(currentQueue) !== queueKey(selected) ? currentQueue : null
   const multipleQueues = (queues.data?.length ?? 0) > 1
   const queue = useQuery({
     ...operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
@@ -240,7 +244,7 @@ function OperatorPage() {
               />
             ) : null}
 
-            <div className="min-w-0">
+            <div className="min-w-0" ref={queuePanelRef} tabIndex={-1}>
               {queue.isPending ? (
                 <LoadingMessage>Loading queue…</LoadingMessage>
               ) : queue.data === undefined ? (
@@ -272,6 +276,17 @@ function OperatorPage() {
                   refreshing={refreshing}
                   pendingAction={command.isPending ? (command.variables ?? null) : null}
                   message={message}
+                  currentTicketElsewhere={
+                    currentQueueElsewhere
+                      ? {
+                          queueLabel: `${currentQueueElsewhere.serviceName} · ${currentQueueElsewhere.queueName} · ${currentQueueElsewhere.branchName}`,
+                          onOpen: () => {
+                            selectQueue(queueKey(currentQueueElsewhere))
+                            queuePanelRef.current?.focus()
+                          },
+                        }
+                      : undefined
+                  }
                   ticketHistory={
                     queue.data.current ? (
                       <details

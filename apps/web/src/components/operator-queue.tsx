@@ -35,6 +35,7 @@ type Props = {
   onAction: (action: Action) => void
   onRefresh: () => void
   ticketHistory?: ReactNode
+  currentTicketElsewhere?: { queueLabel: string; onOpen: () => void }
   onHandoff?: (source: HTMLButtonElement) => void
 }
 
@@ -49,6 +50,7 @@ export function OperatorQueue({
   onRefresh,
   onHandoff,
   ticketHistory,
+  currentTicketElsewhere,
 }: Props) {
   const { current, waiting } = detail
   const assignedOnly = detail.queue.assignedOnly === true
@@ -263,6 +265,23 @@ export function OperatorQueue({
                       ) : null}
                     </div>
                   </motion.div>
+                ) : currentTicketElsewhere ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-semibold">Your current ticket is in another queue</p>
+                      <p className="mt-1 break-words text-sm text-muted-foreground">
+                        {currentTicketElsewhere.queueLabel}
+                      </p>
+                    </div>
+                    <Button
+                      className="min-h-11"
+                      variant="outline"
+                      onClick={currentTicketElsewhere.onOpen}
+                    >
+                      Go to current ticket
+                      <ArrowRightLeft aria-hidden="true" />
+                    </Button>
+                  </div>
                 ) : !assignedOnly && waiting.length > 0 ? (
                   <motion.div
                     animate={{ opacity: 1 }}

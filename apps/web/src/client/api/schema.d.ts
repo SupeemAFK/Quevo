@@ -915,6 +915,7 @@ export interface components {
             branchId: string;
             branchName: string;
             businessDate: string;
+            hasCurrentTicket?: boolean;
             queueId: string;
             queueName: string;
             serviceId: string;

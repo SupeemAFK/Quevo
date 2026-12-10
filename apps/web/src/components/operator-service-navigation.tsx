@@ -1,4 +1,4 @@
-import { Check, Layers3, MapPin } from 'lucide-react'
+import { Check, Layers3, MapPin, Ticket } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { components } from '@/client/api/schema'
 
@@ -42,6 +42,7 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
         >
           {queues.map((queue) => (
             <option key={keyFor(queue)} value={keyFor(queue)}>
+              {queue.hasCurrentTicket && !queue.assignedOnly ? 'Current ticket · ' : ''}
               {queueWorkLabel(queue)} · {queue.serviceName} · {queue.queueName} · {queue.branchName}
             </option>
           ))}
@@ -96,6 +97,12 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
                       {queueWorkLabel(queue)}
                     </span>
                   </span>
+                  {queue.hasCurrentTicket && !queue.assignedOnly ? (
+                    <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-brand-green">
+                      <Ticket aria-hidden="true" className="shrink-0" size={14} />
+                      Current ticket
+                    </span>
+                  ) : null}
                 </motion.button>
               </li>
             )

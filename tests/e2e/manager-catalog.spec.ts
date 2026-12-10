@@ -228,7 +228,8 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await operator.goto('/operator')
     const assignedQueues = operator.getByRole('navigation', { name: 'Assigned queues' })
     const queueOption = assignedQueues.getByRole('button', { name: new RegExp(`${serviceName} · ${queueName}`) })
-    await assignedQueues.getByRole('button', { name: /General Service/ }).click()
+    const generalQueue = assignedQueues.getByRole('button', { name: /General Service/ })
+    await generalQueue.click()
     await expect(queueOption).toHaveAttribute('aria-pressed', 'false')
     await expect(queueOption.getByText('1 waiting')).toBeVisible()
     await queueOption.click()
@@ -240,6 +241,14 @@ test('manager configures scoped questions and assigned staff can read submitted 
     const currentTicket = operator.getByRole('region', { name: 'Current ticket' })
     await expect(currentTicket.getByRole('button', { name: 'Transfer ticket' })).toBeVisible()
     await expect(queueOption.getByText('0 waiting')).toBeVisible()
+    await expect(queueOption.getByText('Current ticket', { exact: true })).toBeVisible()
+    await generalQueue.click()
+    await expect(currentTicket.getByText('Your current ticket is in another queue')).toBeVisible()
+    await expect(currentTicket.getByText(`${serviceName} · ${queueName}`, { exact: false })).toBeVisible()
+    await expect(currentTicket.getByRole('button', { name: 'Call next' })).toHaveCount(0)
+    await currentTicket.getByRole('button', { name: 'Go to current ticket' }).click()
+    await expect(queueOption).toHaveAttribute('aria-pressed', 'true')
+    await expect(currentTicket.getByRole('button', { name: 'Start service' })).toBeVisible()
     for (const width of [1388, 320]) {
       await operator.setViewportSize({ width, height: 900 })
       await expect
@@ -254,9 +263,10 @@ test('manager configures scoped questions and assigned staff can read submitted 
         )
         .toBe(true)
     }
-    await expect(operator.getByRole('option', { name: /^0 waiting.*Request form desk/ })).toHaveCount(1)
+    await expect(operator.getByRole('option', { name: /^Current ticket · 0 waiting.*Request form desk/ })).toHaveCount(1)
     await operator.getByRole('button', { name: 'Skip ticket' }).click()
     await expect(operator.getByText('Ticket skipped.')).toBeVisible()
+    await expect(operator.getByRole('option', { name: /^0 waiting.*Request form desk/ })).toHaveCount(1)
   } finally {
     await customer.close()
     await operator.close()
