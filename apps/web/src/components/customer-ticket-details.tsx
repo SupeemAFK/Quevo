@@ -64,18 +64,22 @@ export function CustomerTicketDetails({
 
   function reflectPointer(event: PointerEvent<HTMLElement>) {
     if (prefersReducedMotion || event.pointerType !== 'mouse') return
-    const bounds = event.currentTarget.getBoundingClientRect()
+    const ticketSurface = event.currentTarget
+    const bounds = ticketSurface.getBoundingClientRect()
     const x = (event.clientX - bounds.left) / bounds.width
     const y = (event.clientY - bounds.top) / bounds.height
-    event.currentTarget.style.setProperty('--ticket-shine-x', `${x * 100}%`)
-    event.currentTarget.style.setProperty('--ticket-shine-y', `${y * 100}%`)
-    event.currentTarget.style.setProperty('--ticket-tilt-x', `${(0.5 - y) * 5}deg`)
-    event.currentTarget.style.setProperty('--ticket-tilt-y', `${(x - 0.5) * 5}deg`)
+    ticketSurface.style.setProperty('--ticket-shine-x', `${x * 100}%`)
+    ticketSurface.style.setProperty('--ticket-shine-y', `${y * 100}%`)
+    ticketSurface.style.setProperty('--ticket-tilt-x', `${(0.5 - y) * 5}deg`)
+    ticketSurface.style.setProperty('--ticket-tilt-y', `${(x - 0.5) * 5}deg`)
+    ticketSurface.style.setProperty('--ticket-reflection', '1')
   }
 
   function resetReflection(event: PointerEvent<HTMLElement>) {
-    event.currentTarget.style.setProperty('--ticket-tilt-x', '0deg')
-    event.currentTarget.style.setProperty('--ticket-tilt-y', '0deg')
+    const { style } = event.currentTarget
+    style.removeProperty('--ticket-tilt-x')
+    style.removeProperty('--ticket-tilt-y')
+    style.removeProperty('--ticket-reflection')
   }
 
   return (
@@ -106,7 +110,9 @@ export function CustomerTicketDetails({
 
         <section
           aria-labelledby="ticket-number-heading"
-          className="ticket-reflective queue-ticket rounded-xl border shadow-md"
+          className="ticket-reflective queue-ticket rounded-xl border"
+          onPointerCancel={resetReflection}
+          onPointerEnter={reflectPointer}
           onPointerLeave={resetReflection}
           onPointerMove={reflectPointer}
         >
