@@ -14,7 +14,7 @@ import {
   UserX,
 } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
-import { useCallback, useRef } from 'react'
+import { type ReactNode, useCallback, useRef } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
@@ -33,6 +33,7 @@ type Props = {
   error: string
   onAction: (action: Action) => void
   onRefresh: () => void
+  ticketHistory?: ReactNode
   onHandoff?: (source: HTMLButtonElement) => void
 }
 
@@ -46,6 +47,7 @@ export function OperatorQueue({
   onAction,
   onRefresh,
   onHandoff,
+  ticketHistory,
 }: Props) {
   const { current, waiting } = detail
   const assignedOnly = detail.queue.assignedOnly === true
@@ -351,6 +353,7 @@ export function OperatorQueue({
                 <FeedbackMessage kind="error">{error}</FeedbackMessage>
               </div>
             ) : null}
+            {ticketHistory}
           </section>
 
           {!assignedOnly ? (

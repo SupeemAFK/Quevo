@@ -7,6 +7,7 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { OperatorQueue } from '@/components/operator-queue'
 import { OperatorServiceNavigation } from '@/components/operator-service-navigation'
 import { PageHeading } from '@/components/page-heading'
+import { TicketHistory } from '@/components/ticket-history'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -56,6 +57,7 @@ function OperatorPage() {
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [handoffTicketID, setHandoffTicketID] = useState('')
+  const [historyTicketID, setHistoryTicketID] = useState('')
   const [recipientOperatorID, setRecipientOperatorID] = useState('')
   const selected =
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
@@ -270,6 +272,32 @@ function OperatorPage() {
                   refreshing={refreshing}
                   pendingAction={command.isPending ? (command.variables ?? null) : null}
                   message={message}
+                  ticketHistory={
+                    queue.data.current ? (
+                      <details
+                        key={queue.data.current.id}
+                        className="mt-4 space-y-3"
+                        onToggle={(event) =>
+                          setHistoryTicketID(
+                            event.currentTarget.open ? (queue.data?.current?.id ?? '') : '',
+                          )
+                        }
+                      >
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Ticket status history
+                        </summary>
+                        {historyTicketID === queue.data.current.id ? (
+                          <TicketHistory
+                            key={historyTicketID}
+                            scope="operator"
+                            ticketId={historyTicketID}
+                            status={queue.data.current.status}
+                            userId={user.id}
+                          />
+                        ) : null}
+                      </details>
+                    ) : null
+                  }
                   error={
                     command.error
                       ? `${command.error.message} Refresh the queue and try again.`

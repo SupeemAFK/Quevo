@@ -204,8 +204,8 @@ func writeTicketEvent(tx *gorm.DB, ticketID, fromStatus, toStatus, actorID strin
 	if actorID != "" {
 		actor = actorID
 	}
-	if err := tx.Exec(`INSERT INTO ticket_events (id, ticket_id, from_status, to_status, actor_id)
-		VALUES (?, ?, ?, ?, ?)`, uuid.NewString(), ticketID, nullableStatus(fromStatus), toStatus, actor).Error; err != nil {
+	if err := tx.Exec(`INSERT INTO ticket_events (id, ticket_id, from_status, to_status, actor_id, occurred_at)
+		VALUES (?, ?, ?, ?, ?, clock_timestamp())`, uuid.NewString(), ticketID, nullableStatus(fromStatus), toStatus, actor).Error; err != nil {
 		return fmt.Errorf("record ticket status event: %w", err)
 	}
 	return nil

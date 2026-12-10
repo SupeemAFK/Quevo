@@ -143,6 +143,9 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		if err != nil {
 			return fmt.Errorf("create waiting ticket: %w", err)
 		}
+		if err := writeTicketEvent(tx, ticket.ID, "", "WAITING", input.CustomerID); err != nil {
+			return err
+		}
 		ticket.BranchName = branchName
 		ticket.ServiceName = serviceName
 		ticket.QueueID = requestedQueueID
@@ -191,6 +194,9 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 		}
 		if result.RowsAffected != 1 {
 			return ErrInvalidTransition
+		}
+		if err := writeTicketEvent(tx, ticketID, status, "CANCELLED", customerID); err != nil {
+			return err
 		}
 		ticket, err = findCustomerTicket(tx, customerID, ticketID)
 		if err != nil {
@@ -310,6 +316,9 @@ func (r *Repository) CallNext(ctx context.Context, input CallNextInput) (Ticket,
 			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
 		if err != nil {
 			return fmt.Errorf("assign next ticket: %w", err)
+		}
+		if err := writeTicketEvent(tx, ticket.ID, "WAITING", "PENDING", input.OperatorID); err != nil {
+			return err
 		}
 		ticket.QueueID = queueID
 		ticket.QueueName = queueName

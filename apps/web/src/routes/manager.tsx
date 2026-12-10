@@ -8,6 +8,7 @@ import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
 import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
+import { ManagerTicketHistory } from '@/components/ticket-history'
 import { getCurrentUser } from '@/lib/auth'
 import {
   assignableOperatorsOptions,
@@ -219,6 +220,9 @@ function ManagerPage() {
             branchId={branchID}
             services={services.data}
           />
+        ) : null}
+        {branchID ? (
+          <ManagerTicketHistory key={branchID} branchId={branchID} managerId={user.id} />
         ) : null}
       </div>
     </AuthenticatedShell>

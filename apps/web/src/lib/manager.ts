@@ -324,3 +324,38 @@ export const getServiceSummary = createServerFn({ method: 'GET' })
       throw new Error(error?.message ?? 'Could not load this service summary. Please try again.')
     return data
   })
+
+export const getTicketHistory = createServerFn({ method: 'GET' })
+  .validator(
+    (data: { scope: 'manager' | 'operator'; ticketId: string; limit: number; offset: number }) =>
+      data,
+  )
+  .handler(async ({ data: { scope, ticketId, limit, offset } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      scope === 'manager'
+        ? '/manager/tickets/{ticketId}/history'
+        : '/operator/tickets/{ticketId}/history',
+      {
+        params: { path: { ticketId }, query: { limit, offset } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not load ticket history.')
+    return data
+  })
+
+export const getHistoryTickets = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; limit: number; offset: number }) => data)
+  .handler(async ({ data: { branchId, limit, offset } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/history-tickets',
+      {
+        params: { path: { branchId }, query: { limit, offset } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) throw new Error(error?.message ?? 'Could not load branch tickets.')
+    return data
+  })

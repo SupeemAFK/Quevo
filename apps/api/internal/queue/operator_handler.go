@@ -75,6 +75,7 @@ func registerOperatorRoutes(routes *gin.RouterGroup, service *auth.Service, repo
 	group.POST("/tickets/:ticketID/complete", h.completeTicket)
 	group.POST("/tickets/:ticketID/skip", h.skipTicket)
 	group.POST("/tickets/:ticketID/no-show", h.noShowTicket)
+	group.GET("/tickets/:ticketID/history", h.getOperatorTicketHistory)
 	group.GET("/tickets/:ticketID/handoff-options", h.listHandoffCandidates)
 	group.POST("/tickets/:ticketID/handoff", h.handoffTicket)
 }
