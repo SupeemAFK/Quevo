@@ -446,3 +446,20 @@ export const setQueueWaitThreshold = createServerFn({ method: 'POST' })
     )
     if (!response.ok) throw new Error(error?.message ?? 'Could not save the wait threshold.')
   })
+
+export const getServiceFeedback = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; serviceId: string }) => data)
+  .handler(async ({ data: path }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, error, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services/{serviceId}/feedback',
+      {
+        params: { path },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !data) {
+      throw new Error(error?.message ?? 'Could not load service feedback.')
+    }
+    return data
+  })

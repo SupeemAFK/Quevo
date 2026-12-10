@@ -7,6 +7,7 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { ManagerOperations } from '@/components/manager-operations'
 import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
+import { ManagerServiceFeedback } from '@/components/manager-service-feedback'
 import { ManagerServiceRequestForm } from '@/components/manager-service-request-form'
 import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
@@ -244,6 +245,14 @@ function ManagerPage() {
             key={`summary-${branchID}`}
             managerId={user.id}
             branchId={branchID}
+            services={services.data}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceFeedback
+            key={`feedback-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
             services={services.data}
           />
         ) : null}

@@ -54,6 +54,7 @@ type TicketResponse struct {
 	Status         string                 `json:"status" binding:"required" example:"WAITING"`
 	RequestAnswers []ServiceRequestAnswer `json:"requestAnswers,omitempty"`
 	QueueProgress  *QueueProgress         `json:"queueProgress,omitempty"`
+	FeedbackState  string                 `json:"feedbackState,omitempty" enums:"eligible,submitted,closed"`
 	JoinedAt       time.Time              `json:"joinedAt" binding:"required" example:"2026-11-07T12:00:00Z"`
 }
 
@@ -76,6 +77,7 @@ func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, reposito
 	customerRoutes.GET("/tickets/active", handler.listActiveTickets)
 	customerRoutes.GET("/tickets/:ticketID", handler.getTicket)
 	customerRoutes.POST("/tickets/:ticketID/cancel", handler.cancelTicket)
+	customerRoutes.POST("/tickets/:ticketID/feedback", handler.submitTicketFeedback)
 	registerOperatorRoutes(routes, authService, repository)
 	registerManagerRoutes(routes, authService, repository)
 }
@@ -373,6 +375,7 @@ func ticketResponse(ticket Ticket) TicketResponse {
 	}
 	return TicketResponse{
 		QueueProgress: progress,
+		FeedbackState: ticket.FeedbackState,
 		ID:            ticket.ID, BranchID: ticket.BranchID, BranchName: ticket.BranchName,
 		ServiceID: ticket.ServiceID, ServiceName: ticket.ServiceName,
 		QueueID: ticket.QueueID, QueueName: ticket.QueueName,

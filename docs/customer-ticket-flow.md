@@ -30,6 +30,8 @@ Button feedback, the ticket number, and status icon use short transitions. The t
 
 When the page detects a called ticket, it announces the call once in that tab. Customers can turn on sound or request browser notification permission from the ticket page. In-page call alerts remain available when browser notifications are unsupported or denied.
 
+Customers can rate a completed visit once while its feedback window is open. The service manager sees the aggregate rating and recent comments without customer identifiers.
+
 ## Validation
 
 - Component tests cover one-service auto-selection, multiple-service choice, duplicate prevention, join errors, active-ticket recovery, all ticket-state guidance, cancellation confirmation and errors, manual refresh, and reduced-motion-safe status transitions.

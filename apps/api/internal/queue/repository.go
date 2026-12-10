@@ -24,6 +24,7 @@ var (
 
 type Settings struct {
 	WaitEstimateLookback time.Duration
+	FeedbackWindow       time.Duration
 }
 
 type Repository struct {
@@ -38,6 +39,9 @@ func NewRepository(db *gorm.DB, settings ...Settings) *Repository {
 	}
 	if repository.settings.WaitEstimateLookback <= 0 {
 		repository.settings.WaitEstimateLookback = 7 * 24 * time.Hour
+	}
+	if repository.settings.FeedbackWindow <= 0 {
+		repository.settings.FeedbackWindow = 7 * 24 * time.Hour
 	}
 	return repository
 }
@@ -192,7 +196,7 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 }
 
 func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {
-	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID, r.settings.WaitEstimateLookback)
+	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID, r.settings)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Ticket{}, ErrTicketNotFound
 	}
@@ -231,7 +235,7 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 		if err := writeTicketEvent(tx, ticketID, status, "CANCELLED", customerID); err != nil {
 			return err
 		}
-		ticket, err = findCustomerTicket(tx, customerID, ticketID, 0)
+		ticket, err = findCustomerTicket(tx, customerID, ticketID, Settings{})
 		if err != nil {
 			return fmt.Errorf("read cancelled ticket: %w", err)
 		}
@@ -243,7 +247,7 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 	return ticket, nil
 }
 
-func findCustomerTicket(db *gorm.DB, customerID, ticketID string, lookback time.Duration) (Ticket, error) {
+func findCustomerTicket(db *gorm.DB, customerID, ticketID string, settings Settings) (Ticket, error) {
 	var ticket Ticket
 	columns := `t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
 			t.service_id::text AS service_id, s.name AS service_name,
@@ -252,11 +256,16 @@ func findCustomerTicket(db *gorm.DB, customerID, ticketID string, lookback time.
 			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
 			t.called_at, t.cancelled_at, t.service_request_answers`
 	query := db.Table("tickets AS t")
-	if lookback > 0 {
+	if settings.WaitEstimateLookback > 0 {
 		columns += ", progress.position AS queue_position, progress.estimated_minutes AS estimated_wait_minutes"
-		query = query.Joins(waitingProgressSQL, lookback.Seconds())
+		query = query.Joins(waitingProgressSQL, settings.WaitEstimateLookback.Seconds())
 	}
-	err := query.Select(columns).
+	var columnArgs []any
+	if settings.FeedbackWindow > 0 {
+		columns += ", " + feedbackStateSQL + " AS feedback_state"
+		columnArgs = append(columnArgs, settings.FeedbackWindow.Seconds())
+	}
+	err := query.Select(columns, columnArgs...).
 		Joins("JOIN branches AS b ON b.id = t.branch_id").
 		Joins("JOIN services AS s ON s.id = t.service_id").
 		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").

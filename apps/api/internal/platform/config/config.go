@@ -18,6 +18,7 @@ type Config struct {
 	DBConnMaxLifetime    time.Duration
 	SessionTTL           time.Duration
 	WaitEstimateLookback time.Duration
+	FeedbackWindow       time.Duration
 }
 
 func Load() (Config, error) {
@@ -38,6 +39,7 @@ func Load() (Config, error) {
 		DBConnMaxLifetime:    30 * time.Minute,
 		SessionTTL:           12 * time.Hour,
 		WaitEstimateLookback: 7 * 24 * time.Hour,
+		FeedbackWindow:       7 * 24 * time.Hour,
 		DatabaseURL:          strings.TrimSpace(get("DATABASE_URL")),
 	}
 
@@ -68,6 +70,12 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("WAIT_ESTIMATE_LOOKBACK must be greater than 0")
 	}
 
+	if cfg.FeedbackWindow, err = durationFromEnv(get, "TICKET_FEEDBACK_WINDOW", cfg.FeedbackWindow); err != nil {
+		return Config{}, err
+	}
+	if cfg.FeedbackWindow <= 0 {
+		return Config{}, fmt.Errorf("TICKET_FEEDBACK_WINDOW must be greater than 0")
+	}
 	if cfg.Port < 1 || cfg.Port > 65535 {
 		return Config{}, fmt.Errorf("PORT must be between 1 and 65535")
 	}

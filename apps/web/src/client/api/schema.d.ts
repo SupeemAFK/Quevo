@@ -377,6 +377,23 @@ export interface paths {
         patch: operations["patchManagerService"];
         trace?: never;
     };
+    "/manager/branches/{branchId}/services/{serviceId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get private service feedback aggregates and recent comments */
+        get: operations["getManagerServiceFeedback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/manager/branches/{branchId}/services/{serviceId}/queues": {
         parameters: {
             query?: never;
@@ -733,6 +750,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tickets/{ticketId}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit post-service feedback for my completed ticket */
+        post: operations["postCustomerTicketFeedback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -932,6 +966,11 @@ export interface components {
         "queue.SaveServiceRequestForm": {
             fields: components["schemas"]["queue.ServiceRequestFieldInput"][];
         };
+        "queue.ServiceFeedback": {
+            averageRating?: number;
+            recentComments: string[];
+            responseCount: number;
+        };
         "queue.ServiceQueueResponse": {
             /** @example 10000000-0000-4000-8000-000000000002 */
             id: string;
@@ -1005,6 +1044,8 @@ export interface components {
             branchName: string;
             /** @example 2026-11-07 */
             businessDate: string;
+            /** @enum {string} */
+            feedbackState?: "eligible" | "submitted" | "closed";
             /** @example d6d26a41-5c50-4ca9-b4f7-e82d7558da79 */
             id: string;
             /** @example 2026-11-07T12:00:00Z */
@@ -1057,6 +1098,10 @@ export interface components {
         };
         "queue.setQueueAssignmentsRequest": {
             operatorIds: string[];
+        };
+        "queue.submitTicketFeedbackRequest": {
+            comment?: string;
+            rating: number;
         };
         "queue.updateCounterRequest": {
             /** @example true */
@@ -2435,6 +2480,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+        };
+    };
+    getManagerServiceFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Service ID */
+                serviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.ServiceFeedback"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
         };
@@ -4015,6 +4130,95 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["queue.TicketResponse"];
                 };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+        };
+    };
+    postCustomerTicketFeedback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticket ID */
+                ticketId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Rating and optional comment */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["queue.submitTicketFeedbackRequest"];
+            };
+        };
+        responses: {
+            /** @description Submitted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Bad Request */
             400: {

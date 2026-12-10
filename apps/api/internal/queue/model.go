@@ -23,6 +23,7 @@ type Ticket struct {
 	CancelledAt          sql.NullTime
 	QueuePosition        sql.NullInt64
 	EstimatedWaitMinutes sql.NullInt64
+	FeedbackState        string
 	RequestAnswers       []ServiceRequestAnswer `gorm:"column:service_request_answers;serializer:json"`
 }
 

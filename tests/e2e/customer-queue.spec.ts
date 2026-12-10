@@ -53,7 +53,6 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(manager.getByRole('heading', { name: 'Queues' })).toBeVisible()
   await expect(manager.getByRole('heading', { name: 'Counters' })).toBeVisible()
   await captureQueueEvidence(manager, 's2-manager-service-catalog-and-queue-assignments')
-  await manager.close()
 
   await page.goto('/login')
   await page.waitForLoadState('networkidle')
@@ -195,7 +194,21 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-completed')
   await expect(operator.getByText('No customers are waiting.')).toBeVisible()
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()
+  const feedback = secondDevice.getByRole('region', { name: 'Rate your visit' })
+  await feedback.getByRole('radio', { name: '5' }).check()
+  await feedback.getByLabel('Comment (optional)').fill('Helpful service at the desk.')
+  await feedback.getByRole('button', { name: 'Submit feedback' }).click()
+  await expect(feedback.getByText('Thanks for sharing your feedback.')).toBeVisible()
+  await secondDevice.reload()
+  await expect(feedback.getByText('Thanks for sharing your feedback.')).toBeVisible()
+  await expect(feedback.getByRole('button', { name: 'Submit feedback' })).toHaveCount(0)
   await secondDevice.close()
+
+  await manager.reload()
+  const report = manager.getByRole('region', { name: 'Service feedback' })
+  await expect(report.getByText('5.0 / 5')).toBeVisible()
+  await expect(report.getByText('Helpful service at the desk.')).toBeVisible()
+  await manager.close()
 
   await activateWithKeyboard(
     page,
