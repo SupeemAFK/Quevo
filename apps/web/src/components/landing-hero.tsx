@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowRight, ListOrdered } from 'lucide-react'
 import { MotionConfig, motion } from 'motion/react'
+import { appEntry } from '@/lib/app-entry'
 import type { Identity } from '@/lib/auth'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { PageHeading } from './page-heading'
@@ -26,12 +27,7 @@ function reveal(delay: number, reducedMotion: boolean) {
 
 export function LandingHero({ user }: LandingHeroProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
-  const appPath =
-    user?.role === 'CUSTOMER'
-      ? '/customer'
-      : user?.role === 'BRANCH_MANAGER'
-        ? '/manager'
-        : '/operator'
+  const appPath = user ? appEntry(user.role).path : '/login'
 
   return (
     <MotionConfig reducedMotion="user">
@@ -85,7 +81,7 @@ export function LandingHero({ user }: LandingHeroProps) {
               {...reveal(0.21, prefersReducedMotion)}
             >
               <Button asChild className="min-h-12 px-5 text-base">
-                <Link to={user ? appPath : '/login'}>
+                <Link to={appPath}>
                   {user ? 'Open your queue' : 'Sign in to Quevo'}
                   <ArrowRight aria-hidden="true" />
                 </Link>

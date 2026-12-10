@@ -137,8 +137,6 @@ Auth, customer queue, and issue #12 operator paths are implemented contracts. Th
 | Operator queue overview | GET /api/v1/operator/queues | Authenticated operator. Return only authorized queues. |
 | Queue detail | GET /api/v1/operator/branches/{branchId}/services/{serviceId}/tickets | Authenticated operator authorized for that service. Return only permitted waiting tickets and that operator's current ticket. |
 | Call next | POST /api/v1/operator/branches/{branchId}/services/{serviceId}/tickets/call-next | Authenticated authorized operator. Atomically assign the oldest eligible ticket and set PENDING. |
-| Handoff recipients | GET /api/v1/operator/tickets/{ticketId}/handoff-targets | Current assignee of an active ticket. Return only other operators authorized for the same queue who have no active ticket. |
-| Handoff ticket | POST /api/v1/operator/tickets/{ticketId}/handoff | Current assignee transfers a PENDING or OPERATING ticket to an eligible same-queue operator. Atomically change assignment, preserve lifecycle state, and record handoff audit details. |
 | Start service | POST /api/v1/operator/tickets/{ticketId}/start | Assigned operator; transition PENDING to OPERATING. |
 | Complete service | POST /api/v1/operator/tickets/{ticketId}/complete | Assigned operator; transition OPERATING to COMPLETED. |
 | Skip ticket | POST /api/v1/operator/tickets/{ticketId}/skip | Assigned operator; transition PENDING to SKIPPED. |
@@ -163,8 +161,6 @@ The product queue is identified by branch, service, and branch-local business da
 | Unexpected service failure | 500 Internal Server Error |
 
 Use one documented JSON error envelope with a stable machine-readable code, safe user-facing message, request ID, and optional field errors. Final names and exact mapping are set with the OpenAPI contracts. Do not expose whether an inaccessible customer ticket belongs to another user.
-
-The Lab 7 handoff command locks the involved operators and ticket in one transaction, verifies that the actor owns the active ticket, verifies recipient queue authorization and workload, updates `assigned_operator_id`, and records an audit event with the previous and new assignee. A versioned migration extends the ticket event record for handoffs; deployment must apply migrations before the new API uses that record.
 
 ## 5. Web and UI conventions
 
@@ -283,10 +279,10 @@ The API derives the role from the authenticated account. It checks service autho
 | PENDING | OPERATING | Assigned operator starts service after customer arrival. | Set started_at. |
 | OPERATING | COMPLETED | Assigned operator completes service. | Set completed_at. |
 | PENDING | SKIPPED | Assigned operator skips the called customer. | Set skipped_at. |
-| WAITING | CANCELLED (future) | Customer cancels their own ticket, if the later-sprint cancellation policy permits it. | Proposed cancelled_at; policy needs approval. |
-| PENDING | NO_SHOW (future) | Authorized operator records no-show under an approved later-sprint policy. | Proposed no_show_at; timing and rejoin behavior need approval. |
+| WAITING | CANCELLED | Authenticated owner cancels their own WAITING ticket within the same queue and business date; another customer's ticket is reported as not found. | Set cancelled_at atomically. The number stays consumed and the customer may join again. |
+| PENDING | NO_SHOW | Assigned operator on an authorized queue records a no-show for the called ticket. | Set no_show_at and record PENDING → NO_SHOW in ticket_events; terminal, with no automatic timeout, no customer notification, no reassignment, no ticket-number reuse, and customer rejoin allowed. |
 
-WAITING, PENDING, and OPERATING are the proposed active states for duplicate-customer and active-operator rules. COMPLETED and SKIPPED are terminal in the Sprint 1 model. Theme 9 explicitly places cancellation/no-show handling in later sprints but does not define these exact transitions. The two future transitions above are Quevo proposals and must be approved before implementation. No other transition is accepted in the Sprint 1 model.
+WAITING, PENDING, and OPERATING are the active states for duplicate-customer and active-operator rules. COMPLETED, SKIPPED, CANCELLED, and NO_SHOW are terminal. Cancellation from WAITING is implemented by the reviewed customer-cancellation migration: the ticket is locked, ownership and state are checked, and the state and timestamp persist atomically. The no-show transition is approved in D-017/BR-014 and implemented for F-013. No other transition is accepted.
 
 The Lab 7 handoff is an assignment-only operation, not a ticket state transition. It is allowed only from PENDING or OPERATING by the current assignee. It changes the assigned operator, records the handoff, and preserves customer, service, ticket number, status, and lifecycle timestamps.
 
@@ -350,7 +346,7 @@ erDiagram
     timestamp started_at
     timestamp completed_at
     timestamp skipped_at
-    timestamp cancelled_at  "future proposal"
+    timestamp cancelled_at
     timestamp no_show_at  "future proposal"
   }
   TICKET_HANDOFF {
@@ -389,27 +385,27 @@ This ER diagram is conceptual. Exact PostgreSQL types, email format, indexes, an
 | One operator authorization per service. | Unique operator_id and service_id pair in OperatorService. |
 | One queue-number counter per branch/service/business date. | Primary or unique key across branch_id, service_id, business_date. |
 | Ticket number is unique in its agreed branch/service/date scope. | Unique constraint across branch_id, service_id, business_date, ticket_number. |
-| Only Sprint 1 ticket states persist. | CHECK constraint for WAITING, PENDING, OPERATING, COMPLETED, SKIPPED. Add CANCELLED or NO_SHOW only in a reviewed migration after their policies are approved. |
-| A customer has at most one active ticket across the product. | Customer-row transaction lock plus a partial unique index on customer_id for active statuses. |
+| Only reviewed ticket states persist. | CHECK constraint for WAITING, PENDING, OPERATING, COMPLETED, SKIPPED, CANCELLED. Add NO_SHOW only in a reviewed migration after its policy is approved. |
+| A customer has at most one active ticket in a queue. | Partial unique index across customer_id, branch_id, service_id, business_date for active statuses. |
 | An operator has at most one active assigned ticket. | Partial unique index on assigned_operator_id for PENDING and OPERATING tickets. |
 | Queue reads are efficient and FIFO. | Index on branch_id, service_id, business_date, status, joined_at, id. |
 | Session token cannot map to multiple sessions. | Unique token_hash; expiry and revocation are checked by the API. |
 
 Use foreign keys to preserve ticket ownership, service/branch consistency, session/user links, and operator/service permissions. Prefer RESTRICT for deleting branches, services, or users referenced by historical tickets. Do not cascade-delete queue history.
 
-A state/timestamp check should require called_at for PENDING and later states, started_at for OPERATING and COMPLETED, completed_at for COMPLETED, and skipped_at for SKIPPED. These checks supplement API validation; they do not replace transition-specific authorization.
+A state/timestamp check should require called_at for PENDING and later states, started_at for OPERATING and COMPLETED, completed_at for COMPLETED, skipped_at for SKIPPED, and cancelled_at for CANCELLED. These checks supplement API validation; they do not replace transition-specific authorization.
 
 ### 10.2 Queue join transaction
 
 1. Begin a PostgreSQL transaction.
 2. Confirm the branch service exists and is available to customers.
-3. Lock the customer row with SELECT FOR UPDATE and reject the join if that customer has any WAITING, PENDING, or OPERATING ticket.
-4. Ensure the QueueSequence row exists for the branch/service/business-date key, then lock it with SELECT FOR UPDATE.
+3. Ensure the QueueSequence row exists for the branch/service/business-date key, then lock it with SELECT FOR UPDATE.
+4. Check for an existing active ticket for this customer and queue.
 5. Increment last_issued while holding the row lock and format the next ticket number using the agreed policy.
 6. Insert a WAITING ticket with customer, service, branch, number, and joined_at.
 7. Commit. If any step fails, roll back both the counter increment and ticket insert.
 
-The partial unique active-ticket index is the final concurrency guard if two joins race. Map its conflict to the documented conflict response without exposing database details. The customer row lock serializes cross-service joins from the same customer.
+The partial unique active-ticket index is the final concurrency guard if two joins race. Map its conflict to the documented conflict response without exposing database details.
 
 ### 10.3 Call-next transaction
 
@@ -517,6 +513,6 @@ Authentication unit/provider-contract tests and PostgreSQL integration tests cov
 | Service discovery and queue join | FR-004–FR-006, FR-014, FR-016; BR-002–BR-005, BR-012; NFR-001, NFR-004–NFR-006; F-002–F-004, F-009 |
 | Ticket reads and operator views | FR-007–FR-008, FR-017; BR-006, BR-010, BR-012; NFR-002–NFR-006; F-004–F-005 |
 | Ticket claim and Sprint 1 transitions | FR-009–FR-016; BR-001, BR-005–BR-012; NFR-001–NFR-002, NFR-006; F-006–F-009 |
-| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Exact cancellation/no-show policies, priority applicability, and summary measures remain open. |
+| Theme 9 later-sprint work | FR-020–FR-022; BR-013–BR-014; F-011–F-014. Owner cancellation (F-012) and no-show (F-013) are implemented; priority applicability and summary measures remain open. |
 | Proposed future product scope | FR-018–FR-019, FR-023–FR-024; F-010–F-011, F-015, F-017. These are not stated rubric requirements. |
 | Build, contract, tests, and deployment design | NFR-007 and D1 Part C; actual GCP setup belongs to Lab 5. |

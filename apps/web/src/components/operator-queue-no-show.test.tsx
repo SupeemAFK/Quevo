@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import type { components } from '@/client/api/schema'
-import { applyOperatorTicketUpdate } from '@/lib/operator-queue'
 import { OperatorQueue } from './operator-queue'
 
 type Detail = components['schemas']['queue.OperatorQueueDetailResponse']
@@ -24,15 +23,12 @@ const ticket = {
   status: 'WAITING',
   businessDate: '2026-11-08',
   joinedAt: '2026-11-08T10:00:00Z',
-  requestAnswers: {},
-  requestLabels: {},
 }
 const detail: Detail = {
   queue: {
     branchId: 'branch',
     branchName: 'Branch',
     serviceId: 'service',
-    queueId: 'queue',
     queueName: 'Main queue',
     serviceName: 'Service',
     businessDate: '2026-11-08',
@@ -40,12 +36,16 @@ const detail: Detail = {
   },
   waiting: [ticket],
   recent: [],
-}
+} as unknown as Detail
 
-const pendingDetail = { ...detail, current: { ...ticket, status: 'PENDING' }, waiting: [] }
+const pendingDetail = {
+  ...detail,
+  current: { ...ticket, status: 'PENDING' },
+  waiting: [],
+} as Detail
 
-// Issue #19 (F-013/FR-021): operator no-show UI is exposed only for eligible
-// PENDING called tickets and confirms success or a recoverable failure.
+// Issue #19: operator no-show UI exposed only for eligible PENDING called tickets;
+// confirms success or a recoverable failure. NO_SHOW is distinct from SKIPPED.
 describe('OperatorQueue no-show (issue #19)', () => {
   it('exposes Mark no-show only for a PENDING current ticket and calls onAction', async () => {
     const user = userEvent.setup()
@@ -62,7 +62,6 @@ describe('OperatorQueue no-show (issue #19)', () => {
         onRefresh={vi.fn()}
       />,
     )
-
     await user.click(screen.getByRole('button', { name: 'Mark no-show' }))
     expect(onAction).toHaveBeenCalledWith('no-show')
   })
@@ -70,7 +69,7 @@ describe('OperatorQueue no-show (issue #19)', () => {
   it('does not expose Mark no-show for OPERATING, WAITING, or no current ticket', () => {
     const { unmount } = renderQueue(
       <OperatorQueue
-        detail={{ ...detail, current: { ...ticket, status: 'OPERATING' }, waiting: [] }}
+        detail={{ ...detail, current: { ...ticket, status: 'OPERATING' }, waiting: [] } as Detail}
         busy={false}
         refreshing={false}
         pendingAction={null}
@@ -81,11 +80,9 @@ describe('OperatorQueue no-show (issue #19)', () => {
       />,
     )
     expect(screen.queryByRole('button', { name: 'Mark no-show' })).not.toBeInTheDocument()
-    // OPERATING offers completion instead of no-show.
     expect(screen.getByRole('button', { name: 'Complete service' })).toBeInTheDocument()
     unmount()
 
-    // A WAITING ticket in the waiting list is not a current called ticket.
     renderQueue(
       <OperatorQueue
         detail={{ ...detail }}
@@ -115,7 +112,6 @@ describe('OperatorQueue no-show (issue #19)', () => {
       />,
     )
     expect(screen.getByRole('status')).toHaveTextContent('Ticket marked no-show.')
-
     rerender(
       <OperatorQueue
         detail={pendingDetail}
@@ -123,20 +119,13 @@ describe('OperatorQueue no-show (issue #19)', () => {
         refreshing={false}
         pendingAction={null}
         message=""
-        error="Could not update ticket. Refresh the queue and try again."
+        error="The ticket has changed. Refresh the queue and try again."
         onAction={vi.fn()}
         onRefresh={vi.fn()}
       />,
     )
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Could not update ticket. Refresh the queue and try again.',
+      'The ticket has changed. Refresh the queue and try again.',
     )
-  })
-
-  it('applyOperatorTicketUpdate clears current and records recent on no-show', () => {
-    const noShow = { ...ticket, status: 'NO_SHOW' }
-    const after = applyOperatorTicketUpdate(pendingDetail, noShow, 'no-show')
-    expect(after?.current).toBeUndefined()
-    expect(after?.recent[0]).toEqual(noShow)
   })
 })

@@ -10,9 +10,9 @@ const generalQueue: QueueOption = {
   branchId: 'branch-1',
   branchName: 'Demo Branch',
   serviceId: 'service-1',
+  serviceName: 'General Service',
   queueId: 'queue-1',
   queueName: 'Main queue',
-  serviceName: 'General Service',
   businessDate: '2026-11-22',
   waitingCount: 1,
 }
@@ -21,9 +21,9 @@ const passportQueue: QueueOption = {
   branchId: 'branch-2',
   branchName: 'City Branch',
   serviceId: 'service-2',
+  serviceName: 'Passport Service',
   queueId: 'queue-2',
   queueName: 'Main queue',
-  serviceName: 'Passport Service',
   businessDate: '2026-11-22',
   waitingCount: 0,
 }
@@ -53,8 +53,7 @@ describe('OperatorServiceNavigation', () => {
 
     const mobileSelector = screen.getByRole('combobox', { name: 'Service' })
     expect(mobileSelector).toHaveClass('min-h-11')
-    await user.click(mobileSelector)
-    await user.click(await screen.findByRole('option', { name: /Passport Service/ }))
+    await user.selectOptions(mobileSelector, 'branch-2:queue-2')
 
     expect(onSelect).toHaveBeenCalledWith(passportQueue)
   })

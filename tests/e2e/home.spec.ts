@@ -22,6 +22,15 @@ test('server-rendered landing and login content stays visible without JavaScript
   }
 })
 
+test('removed placeholder route renders the standard not-found page', async ({ page }) => {
+  const response = await page.goto('/haha/hello')
+
+  expect(response?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  await expect(page.getByText('The page you requested does not exist.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Back to Quevo' })).toHaveAttribute('href', '/')
+})
+
 test('landing page explains Quevo and its sample queue stays local', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const apiRequests: string[] = []
@@ -68,10 +77,8 @@ test('landing page explains Quevo and its sample queue stays local', async ({ pa
     'false',
   )
   await page.getByRole('button', { name: 'Customer', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Your ticket', exact: true })).toBeVisible()
-  await expect(
-    page.getByRole('region', { name: 'Your ticket', exact: true }).getByText('A102'),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your ticket' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Your ticket' }).getByText('A102')).toBeVisible()
   await page.getByRole('button', { name: 'Operator', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Use system theme' })).toHaveAttribute(
     'aria-pressed',

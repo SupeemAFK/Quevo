@@ -1,7 +1,6 @@
 import { Check, Layers3, MapPin } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { components } from '@/client/api/schema'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 type QueueOption = components['schemas']['queue.OperatorQueueResponse']
 
@@ -20,7 +19,7 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
 
   return (
     <>
-      <div className="min-w-0 lg:hidden">
+      <div className="lg:hidden">
         <label
           className="mb-2 flex items-center gap-2 text-sm font-medium"
           htmlFor="operator-service-select"
@@ -28,31 +27,25 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
           <Layers3 aria-hidden="true" size={16} />
           Service
         </label>
-        <Select
-          onValueChange={(value) => {
-            const queue = queues.find((item) => keyFor(item) === value)
+        <select
+          className="min-h-11 w-full rounded-md border border-input bg-card px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          id="operator-service-select"
+          onChange={(event) => {
+            const queue = queues.find((item) => keyFor(item) === event.target.value)
             if (queue) onSelect(queue)
           }}
           value={selectedQueueKey}
         >
-          <SelectTrigger
-            className="min-h-11 w-full min-w-0 [&>span]:min-w-0 [&>span]:truncate"
-            id="operator-service-select"
-          >
-            <SelectValue className="block truncate" />
-          </SelectTrigger>
-          <SelectContent>
-            {queues.map((queue) => (
-              <SelectItem key={keyFor(queue)} value={keyFor(queue)}>
-                {queue.serviceName} · {queue.queueName} · {queue.branchName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+          {queues.map((queue) => (
+            <option key={keyFor(queue)} value={keyFor(queue)}>
+              {queue.serviceName} · {queue.queueName} · {queue.branchName}
+            </option>
+          ))}
+        </select>
       </div>
 
       <nav aria-label="Assigned queues" className="hidden min-w-0 lg:block">
-        <h2 className="mb-3 text-base font-semibold">Assigned services</h2>
+        <h2 className="mb-3 text-base font-semibold">Assigned queues</h2>
         <ul className="divide-y border-y">
           {queues.map((queue) => {
             const active = selectedQueueKey === keyFor(queue)

@@ -1,208 +1,310 @@
 import { queryOptions } from '@tanstack/react-query'
 import { createServerFn } from '@tanstack/react-start'
 import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
+import type { components } from '@/client/api/schema'
+import { createApiClient } from './api-client'
 import { SESSION_COOKIE_NAME } from './session'
 
-export type Branch = { id: string; name: string }
-export type ManagerQueue = { id: string; name: string; active: boolean }
-export type FormField = {
-  id?: string
-  position?: number
-  type: 'single_select' | 'short_text' | 'long_text'
-  label: string
-  required: boolean
-  options: string[]
-}
-export type ManagerService = {
-  id: string
+export type ManagedBranch = components['schemas']['queue.ManagedBranch']
+export type ManagedService = components['schemas']['queue.ManagedService']
+
+type CreateServiceInput = {
+  branchId: string
   name: string
-  active: boolean
-  allowsUploads: boolean
-  requiresDocuments: boolean
-  documentGuidance: string
-  queues: ManagerQueue[]
-  fields: FormField[]
-}
-export type ManagerOperator = { id: string; name: string }
-export type ManagerCounter = {
-  id: string
-  name: string
-  active: boolean
-  queueIds: string[]
-  operators: ManagerOperator[]
-}
-export type ManagerCatalog = {
-  branch: Branch
-  services: ManagerService[]
-  counters: ManagerCounter[]
-  operators: ManagerOperator[]
-}
-export type ServiceSummary = {
-  completed: number
-  skipped: number
-  cancelled: number
-  noShow: number
-  averageWaitSeconds: number | null
-  averageServiceSeconds: number | null
 }
 
-function pathID(value: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) {
-    throw new Error('A valid branch, service, queue, or counter ID is required.')
-  }
-  return encodeURIComponent(value)
+type UpdateServiceInput = {
+  branchId: string
+  serviceId: string
+  name: string
+  active: boolean
 }
 
-async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+function apiBaseUrl() {
+  return (process.env.API_BASE_URL ?? 'http://localhost:8080').replace(/\/$/, '')
+}
+
+function sessionToken() {
   const token = getCookie(SESSION_COOKIE_NAME)
   if (!token) throw new Error('Please sign in to continue.')
-  const base = (process.env.API_BASE_URL ?? 'http://localhost:8080').replace(/\/$/, '')
-  setResponseHeader('Cache-Control', 'private, no-store')
-  const response = await fetch(`${base}/api/v1${path}`, {
-    method,
-    cache: 'no-store',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  })
-  if (response.status === 204) return undefined as T
-  if (!response.ok) {
-    if (response.status === 403) throw new Error('You are not assigned to this branch.')
-    if (response.status === 404) throw new Error('This branch item is no longer available.')
-    if (response.status === 409)
-      throw new Error('This change conflicts with current queue activity.')
-    if (response.status === 400) throw new Error('Check the information and try again.')
-    throw new Error('Could not complete this branch change. Please try again.')
-  }
-  const payload = await response.text()
-  if (!payload) return undefined as T
-  return JSON.parse(payload) as T
+  return token
 }
 
-export const getManagedBranches = createServerFn({ method: 'GET' }).handler(() =>
-  request<{ items: Branch[] }>('/manager/branches').then((result) => result.items),
-)
+function catalogError(status: number) {
+  if (status === 403) return new Error('You are not assigned to this branch.')
+  if (status === 404) return new Error('This service is no longer available.')
+  if (status === 409) return new Error('A service with that name already exists in this branch.')
+  if (status === 400) return new Error('Enter a service name between 1 and 80 characters.')
+  return new Error('Could not save the service catalog. Please try again.')
+}
 
-export const getManagerCatalog = createServerFn({ method: 'GET' })
+export const getManagedBranches = createServerFn({ method: 'GET' }).handler(async () => {
+  setResponseHeader('Cache-Control', 'private, no-store')
+  const { data, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+    '/manager/branches',
+    { headers: { Authorization: `Bearer ${sessionToken()}` } },
+  )
+
+  if (response.status === 403) throw catalogError(403)
+  if (!response.ok || !data) throw new Error('Could not load your assigned branches.')
+  return data.items
+})
+
+export const getManagedServices = createServerFn({ method: 'GET' })
   .validator((branchId: string) => branchId)
-  .handler(({ data }) => request<ManagerCatalog>(`/manager/branches/${pathID(data)}/catalog`))
-
-export const createManagerService = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; name: string }) => data)
-  .handler(({ data }) =>
-    request<ManagerService>(`/manager/branches/${pathID(data.branchId)}/services`, 'POST', {
-      name: data.name,
-    }),
-  )
-
-export const updateManagerService = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; serviceId: string; name: string; active: boolean }) => data)
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/services/${pathID(data.serviceId)}`,
-      'PATCH',
-      { name: data.name, active: data.active },
-    ),
-  )
-
-export const createManagerQueue = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; serviceId: string; name: string }) => data)
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/services/${pathID(data.serviceId)}/queues`,
-      'POST',
-      { name: data.name },
-    ),
-  )
-
-export const updateManagerQueue = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; queueId: string; name: string; active: boolean }) => data)
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/queues/${pathID(data.queueId)}`,
-      'PATCH',
-      { name: data.name, active: data.active },
-    ),
-  )
-
-export const saveManagerForm = createServerFn({ method: 'POST' })
-  .validator(
-    (data: {
-      branchId: string
-      serviceId: string
-      allowsUploads: boolean
-      requiresDocuments: boolean
-      documentGuidance: string
-      fields: FormField[]
-    }) => data,
-  )
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/services/${pathID(data.serviceId)}/form`,
-      'PUT',
+  .handler(async ({ data: branchId }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/services',
       {
-        allowsUploads: data.allowsUploads,
-        requiresDocuments: data.requiresDocuments,
-        documentGuidance: data.documentGuidance,
-        fields: data.fields.map(({ type, label, required, options }) => ({
-          type,
-          label,
-          required,
-          options,
-        })),
+        params: { path: { branchId } },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
       },
-    ),
-  )
-
-export const createManagerCounter = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; name: string }) => data)
-  .handler(({ data }) =>
-    request<void>(`/manager/branches/${pathID(data.branchId)}/counters`, 'POST', {
-      name: data.name,
-    }),
-  )
-
-export const updateManagerCounter = createServerFn({ method: 'POST' })
-  .validator((data: { branchId: string; counterId: string; name: string; active: boolean }) => data)
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/counters/${pathID(data.counterId)}`,
-      'PATCH',
-      { name: data.name, active: data.active },
-    ),
-  )
-
-export const saveCounterAssignments = createServerFn({ method: 'POST' })
-  .validator(
-    (data: { branchId: string; counterId: string; queueIds: string[]; operatorIds: string[] }) =>
-      data,
-  )
-  .handler(({ data }) =>
-    request<void>(
-      `/manager/branches/${pathID(data.branchId)}/counters/${pathID(data.counterId)}/assignments`,
-      'PUT',
-      { queueIds: data.queueIds.map(pathID), operatorIds: data.operatorIds.map(pathID) },
-    ),
-  )
-
-export const getServiceSummary = createServerFn({ method: 'GET' })
-  .validator((data: { branchId: string; serviceId: string; from: string; to: string }) => data)
-  .handler(({ data }) => {
-    const params = new URLSearchParams({ from: data.from, to: data.to })
-    return request<ServiceSummary>(
-      `/manager/branches/${pathID(data.branchId)}/services/${pathID(data.serviceId)}/summary?${params}`,
     )
+
+    if (!response.ok || !data) throw catalogError(response.status)
+    return data.items
   })
 
-export const managerBranchesOptions = queryOptions({
+export const createManagedService = createServerFn({ method: 'POST' })
+  .validator((data: CreateServiceInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/manager/branches/{branchId}/services',
+      {
+        params: { path: { branchId: input.branchId } },
+        body: { name: input.name },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+
+    if (response.status !== 201 || !data) throw catalogError(response.status)
+    return data
+  })
+
+export const updateManagedService = createServerFn({ method: 'POST' })
+  .validator((data: UpdateServiceInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PATCH(
+      '/manager/branches/{branchId}/services/{serviceId}',
+      {
+        params: { path: { branchId: input.branchId, serviceId: input.serviceId } },
+        body: { name: input.name, active: input.active },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+
+    if (response.status !== 204) throw catalogError(response.status)
+  })
+
+export const managedBranchesOptions = queryOptions({
   queryKey: ['manager', 'branches'],
   queryFn: getManagedBranches,
 })
-export const managerCatalogOptions = (branchId: string) =>
+
+export const managedServicesOptions = (branchId: string) =>
   queryOptions({
-    queryKey: ['manager', branchId, 'catalog'],
-    queryFn: () => getManagerCatalog({ data: branchId }),
+    queryKey: ['manager', branchId, 'services'],
+    queryFn: () => getManagedServices({ data: branchId }),
+    enabled: Boolean(branchId),
+  })
+
+export type ManagerQueue = components['schemas']['queue.ManagerQueue']
+export type ManagerCounter = components['schemas']['queue.ManagerCounter']
+export type ManagerOperator = components['schemas']['queue.ManagerOperator']
+
+type CreateQueueInput = { branchId: string; serviceId: string; name: string }
+type UpdateQueueInput = {
+  branchId: string
+  queueId: string
+  name: string
+  active: boolean
+}
+type CreateCounterInput = { branchId: string; name: string }
+type UpdateCounterInput = {
+  branchId: string
+  counterId: string
+  name: string
+  active: boolean
+}
+type SetCounterAssignmentsInput = {
+  branchId: string
+  counterId: string
+  queueIds: string[]
+  operatorIds: string[]
+}
+type SetQueueAssignmentsInput = {
+  branchId: string
+  queueId: string
+  operatorIds: string[]
+}
+
+function queueCatalogError(status: number, kind: string) {
+  if (status === 403) return new Error('You are not assigned to this branch.')
+  if (status === 404) return new Error(`This ${kind} is no longer available.`)
+  if (status === 400)
+    return new Error(`Review the ${kind} name, membership, and branch-scoped assignments.`)
+  return new Error(`Could not save the ${kind}. Please try again.`)
+}
+
+export const getManagedQueues = createServerFn({ method: 'GET' })
+  .validator((data: { branchId: string; serviceId?: string }) => data)
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data: body, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/queues',
+      {
+        params: {
+          path: { branchId: data.branchId },
+          query: data.serviceId ? { serviceId: data.serviceId } : undefined,
+        },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !body) throw queueCatalogError(response.status, 'queue')
+    return body.items
+  })
+
+export const createManagedQueue = createServerFn({ method: 'POST' })
+  .validator((data: CreateQueueInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/manager/branches/{branchId}/services/{serviceId}/queues',
+      {
+        params: { path: { branchId: input.branchId, serviceId: input.serviceId } },
+        body: { name: input.name },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 201) throw queueCatalogError(response.status, 'queue')
+  })
+
+export const updateManagedQueue = createServerFn({ method: 'POST' })
+  .validator((data: UpdateQueueInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PATCH(
+      '/manager/branches/{branchId}/queues/{queueId}',
+      {
+        params: { path: { branchId: input.branchId, queueId: input.queueId } },
+        body: { name: input.name, active: input.active },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 204) throw queueCatalogError(response.status, 'queue')
+  })
+
+export const getManagedCounters = createServerFn({ method: 'GET' })
+  .validator((branchId: string) => branchId)
+  .handler(async ({ data: branchId }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/counters',
+      { params: { path: { branchId } }, headers: { Authorization: `Bearer ${sessionToken()}` } },
+    )
+    if (!response.ok || !data) throw queueCatalogError(response.status, 'counter')
+    return data.items
+  })
+
+export const createManagedCounter = createServerFn({ method: 'POST' })
+  .validator((data: CreateCounterInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/manager/branches/{branchId}/counters',
+      {
+        params: { path: { branchId: input.branchId } },
+        body: { name: input.name },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 201) throw queueCatalogError(response.status, 'counter')
+  })
+
+export const updateManagedCounter = createServerFn({ method: 'POST' })
+  .validator((data: UpdateCounterInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PATCH(
+      '/manager/branches/{branchId}/counters/{counterId}',
+      {
+        params: { path: { branchId: input.branchId, counterId: input.counterId } },
+        body: { name: input.name, active: input.active },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 204) throw queueCatalogError(response.status, 'counter')
+  })
+
+export const setCounterAssignments = createServerFn({ method: 'POST' })
+  .validator((data: SetCounterAssignmentsInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/counters/{counterId}/assignments',
+      {
+        params: { path: { branchId: input.branchId, counterId: input.counterId } },
+        body: { queueIds: input.queueIds, operatorIds: input.operatorIds },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 204) throw queueCatalogError(response.status, 'counter')
+  })
+
+export const setQueueAssignments = createServerFn({ method: 'POST' })
+  .validator((data: SetQueueAssignmentsInput) => data)
+  .handler(async ({ data: input }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { response } = await createApiClient(`${apiBaseUrl()}/api/v1`).PUT(
+      '/manager/branches/{branchId}/queues/{queueId}/assignments',
+      {
+        params: { path: { branchId: input.branchId, queueId: input.queueId } },
+        body: { operatorIds: input.operatorIds },
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (response.status !== 204) throw queueCatalogError(response.status, 'queue')
+  })
+
+export const getAssignableOperators = createServerFn({ method: 'GET' })
+  .validator((branchId: string) => branchId)
+  .handler(async ({ data: branchId }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { data, response } = await createApiClient(`${apiBaseUrl()}/api/v1`).GET(
+      '/manager/branches/{branchId}/operators',
+      { params: { path: { branchId } }, headers: { Authorization: `Bearer ${sessionToken()}` } },
+    )
+    if (!response.ok || !data) throw new Error('Could not load operators. Please try again.')
+    return data.items
+  })
+
+export const managedQueuesOptions = (branchId: string, serviceId: string) =>
+  queryOptions({
+    queryKey: ['manager', branchId, 'queues', serviceId],
+    queryFn: () => getManagedQueues({ data: { branchId, serviceId } }),
+    enabled: Boolean(branchId && serviceId),
+  })
+
+export const managedCountersOptions = (branchId: string) =>
+  queryOptions({
+    queryKey: ['manager', branchId, 'counters'],
+    queryFn: () => getManagedCounters({ data: branchId }),
+    enabled: Boolean(branchId),
+  })
+
+export const assignableOperatorsOptions = (branchId: string) =>
+  queryOptions({
+    queryKey: ['manager', branchId, 'operators'],
+    queryFn: () => getAssignableOperators({ data: branchId }),
+    enabled: Boolean(branchId),
+  })
+
+export const managedBranchQueuesOptions = (branchId: string) =>
+  queryOptions({
+    queryKey: ['manager', branchId, 'queues'],
+    queryFn: () => getManagedQueues({ data: { branchId } }),
     enabled: Boolean(branchId),
   })

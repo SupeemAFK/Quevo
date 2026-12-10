@@ -47,7 +47,7 @@ func run(allowPipedOutput bool) error {
 	}
 	managerHash, err := bcrypt.GenerateFromPassword([]byte(managerPassword), bcrypt.DefaultCost)
 	if err != nil {
-		return fmt.Errorf("hash branch manager password: %w", err)
+		return fmt.Errorf("hash manager password: %w", err)
 	}
 	db, err := database.Open(cfg.DatabaseURL, database.PoolConfig{
 		MaxIdleConns: cfg.DBMaxIdleConns, MaxOpenConns: cfg.DBMaxOpenConns, ConnMaxLifetime: cfg.DBConnMaxLifetime,

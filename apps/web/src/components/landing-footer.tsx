@@ -1,12 +1,14 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRight } from 'lucide-react'
+import { appEntry } from '@/lib/app-entry'
 import type { Identity } from '@/lib/auth'
 import { QueueBackdrop } from './queue-backdrop'
 import { QuevoMark } from './quevo-mark'
 import { Button } from './ui/button'
 
 export function LandingFooter({ user }: { user: Identity | null }) {
-  const appPath = user?.role === 'CUSTOMER' ? '/customer' : '/operator'
+  const appPath = user ? appEntry(user.role).path : '/login'
+  const entry = user ? appEntry(user.role) : null
 
   return (
     <footer className="relative isolate overflow-hidden border-t border-border bg-background text-foreground">
@@ -56,8 +58,8 @@ export function LandingFooter({ user }: { user: Identity | null }) {
             </ul>
           </nav>
           <Button asChild className="group min-h-10 px-4" size="sm" variant="outline">
-            <Link to={user ? appPath : '/login'}>
-              {user ? 'Open queue' : 'Sign in'}
+            <Link to={appPath}>
+              {entry ? entry.footerLabel : 'Sign in'}
               <ArrowRight
                 aria-hidden="true"
                 className="transition-transform duration-200 group-hover:translate-x-0.5"

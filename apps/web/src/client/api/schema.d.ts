@@ -64,23 +64,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/branches/{branchId}/queues/{queueId}/tickets": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Join a selected queue */
-        post: operations["postCustomerQueueTicket"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/branches/{branchId}/services/{serviceId}/tickets": {
         parameters: {
             query?: never;
@@ -92,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Join a service queue
-         * @description Creates a WAITING ticket and allocates its number using the branch-local business date.
+         * @description Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
          */
         post: operations["postCustomerTicket"];
         delete?: never;
@@ -128,25 +111,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List managed branches */
+        /** List branches assigned to the manager */
         get: operations["getManagerBranches"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/manager/branches/{branchId}/catalog": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get branch catalog */
-        get: operations["getManagerCatalog"];
         put?: never;
         post?: never;
         delete?: never;
@@ -162,9 +128,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List branch counters
+         * @description Returns counters with their queue and operator grants.
+         */
+        get: operations["getManagerCounters"];
         put?: never;
-        /** Create a branch counter */
+        /**
+         * Create a counter
+         * @description Adds an active branch counter. Counter names are unique per branch (case-insensitive).
+         */
         post: operations["postManagerCounter"];
         delete?: never;
         options?: never;
@@ -185,7 +158,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a branch counter */
+        /**
+         * Update a counter
+         * @description Renames a counter and enables or disables it. Disabling removes its processing grants without touching in-flight tickets.
+         */
         patch: operations["patchManagerCounter"];
         trace?: never;
     };
@@ -197,8 +173,51 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set counter assignments */
+        /**
+         * Replace counter assignments
+         * @description Atomically replaces a counter's queues and operators. Operators must belong to the branch; duplicate or cross-branch IDs are rejected.
+         */
         put: operations["putManagerCounterAssignments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manager/branches/{branchId}/operators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List assignable operators
+         * @description Returns operators in this branch that can be granted queue or counter assignments.
+         */
+        get: operations["getManagerAssignableOperators"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/manager/branches/{branchId}/queues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List branch queues
+         * @description Returns queues scoped to a manager's branch, optionally filtered by serviceId, with operator grants.
+         */
+        get: operations["getManagerQueues"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -219,8 +238,31 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a service queue */
+        /**
+         * Update a queue
+         * @description Renames a queue and enables or disables it. Disabling blocks new joins without touching existing tickets.
+         */
         patch: operations["patchManagerQueue"];
+        trace?: never;
+    };
+    "/manager/branches/{branchId}/queues/{queueId}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace queue operator assignments
+         * @description Atomically replaces a queue's direct operator grants. Operators must belong to the branch; duplicate or cross-branch IDs are rejected. Revoking a grant never removes existing tickets.
+         */
+        put: operations["putManagerQueueAssignments"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/manager/branches/{branchId}/services": {
@@ -230,9 +272,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List a branch service catalog
+         * @description Returns every service in a branch assigned to the manager, including disabled services.
+         */
+        get: operations["getManagerServices"];
         put?: never;
-        /** Create a service */
+        /**
+         * Create a branch service
+         * @description Creates an active service in a branch assigned to the manager.
+         */
         post: operations["postManagerService"];
         delete?: never;
         options?: never;
@@ -253,25 +302,11 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update a service */
+        /**
+         * Update a branch service
+         * @description Renames a service or changes its active state. The service must belong to a branch assigned to the manager.
+         */
         patch: operations["patchManagerService"];
-        trace?: never;
-    };
-    "/manager/branches/{branchId}/services/{serviceId}/form": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Save a service request form */
-        put: operations["putManagerServiceForm"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/manager/branches/{branchId}/services/{serviceId}/queues": {
@@ -283,7 +318,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create a service queue */
+        /**
+         * Create a queue
+         * @description Adds an active queue under a branch service. Queue names are unique per service (case-insensitive).
+         */
         post: operations["postManagerQueue"];
         delete?: never;
         options?: never;
@@ -291,34 +329,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/manager/branches/{branchId}/services/{serviceId}/summary": {
+    "/operator/branches/{branchId}/queues/{queueId}/call-next": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get service summary */
-        get: operations["getManagerServiceSummary"];
+        get?: never;
         put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/manager/tickets/{ticketId}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get ticket status history */
-        get: operations["getTicketHistory"];
-        put?: never;
-        post?: never;
+        /** Call the next waiting ticket on a specific queue */
+        post: operations["postOperatorQueueCallNext"];
         delete?: never;
         options?: never;
         head?: never;
@@ -332,27 +353,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get an authorized queue */
-        get: operations["getOperatorQueueByID"];
+        /** Get an authorized operator queue by ID */
+        get: operations["getOperatorQueueByQueue"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/operator/branches/{branchId}/queues/{queueId}/tickets/call-next": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Call the next waiting ticket in a queue */
-        post: operations["postOperatorCallNextByQueue"];
         delete?: never;
         options?: never;
         head?: never;
@@ -453,23 +457,6 @@ export interface paths {
         };
         /** List eligible operators for a ticket handoff */
         get: operations["getOperatorTicketHandoffOptions"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/operator/tickets/{ticketId}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get ticket status history */
-        get: operations["getOperatorTicketHistory"];
         put?: never;
         post?: never;
         delete?: never;
@@ -598,43 +585,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel a waiting ticket */
+        /**
+         * Cancel a waiting ticket
+         * @description Moves the authenticated customer's WAITING ticket to CANCELLED. Called and terminal tickets cannot be cancelled.
+         */
         post: operations["postCustomerCancelTicket"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tickets/{ticketId}/documents": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List ticket documents */
-        get: operations["getTicketDocuments"];
-        put?: never;
-        /** Upload a ticket document */
-        post: operations["postCustomerTicketDocument"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/tickets/{ticketId}/documents/{documentId}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Download a ticket document */
-        get: operations["getTicketDocument"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -683,18 +638,12 @@ export interface components {
             /** @example healthy */
             status: string;
         };
-        "queue.AvailableQueue": {
-            id: string;
+        "queue.CreateManagedServiceRequest": {
+            /** @example Account Opening */
             name: string;
         };
         "queue.CustomerTicketsResponse": {
             items: components["schemas"]["queue.TicketResponse"][];
-        };
-        "queue.FormConfiguration": {
-            allowsUploads?: boolean;
-            documentGuidance?: string;
-            fields?: components["schemas"]["queue.ServiceFormFieldInput"][];
-            requiresDocuments?: boolean;
         };
         "queue.HandoffCandidateResponse": {
             displayName: string;
@@ -703,45 +652,51 @@ export interface components {
         "queue.HandoffCandidatesResponse": {
             items: components["schemas"]["queue.HandoffCandidateResponse"][];
         };
-        "queue.JoinTicketRequest": {
-            requestAnswers?: components["schemas"]["queue.RequestAnswers"];
-            requestLabels?: components["schemas"]["queue.RequestAnswers"];
+        "queue.JoinQueueRequest": {
+            /** @example 10000000-0000-4000-8000-000000000002 */
+            queueId?: string;
         };
         "queue.ManagedBranch": {
-            id?: string;
-            name?: string;
+            id: string;
+            name: string;
         };
-        "queue.ManagerCatalog": {
-            branch?: components["schemas"]["queue.ManagedBranch"];
-            counters?: components["schemas"]["queue.ManagerCounter"][];
-            operators?: components["schemas"]["queue.ManagerOperator"][];
-            services?: components["schemas"]["queue.ManagerService"][];
+        "queue.ManagedBranchesResponse": {
+            items: components["schemas"]["queue.ManagedBranch"][];
+        };
+        "queue.ManagedService": {
+            active: boolean;
+            id: string;
+            name: string;
+        };
+        "queue.ManagedServicesResponse": {
+            items: components["schemas"]["queue.ManagedService"][];
         };
         "queue.ManagerCounter": {
-            active?: boolean;
-            id?: string;
-            name?: string;
-            operators?: components["schemas"]["queue.ManagerOperator"][];
-            queueIds?: string[];
+            active: boolean;
+            id: string;
+            name: string;
+            operatorIds: string[];
+            queueIds: string[];
+        };
+        "queue.ManagerCountersResponse": {
+            items: components["schemas"]["queue.ManagerCounter"][];
         };
         "queue.ManagerOperator": {
-            id?: string;
-            name?: string;
+            displayName: string;
+            id: string;
+        };
+        "queue.ManagerOperatorsResponse": {
+            items: components["schemas"]["queue.ManagerOperator"][];
         };
         "queue.ManagerQueue": {
-            active?: boolean;
-            id?: string;
-            name?: string;
+            active: boolean;
+            id: string;
+            name: string;
+            operatorIds: string[];
+            serviceId: string;
         };
-        "queue.ManagerService": {
-            active?: boolean;
-            allowsUploads?: boolean;
-            documentGuidance?: string;
-            fields?: components["schemas"]["queue.ServiceFormField"][];
-            id?: string;
-            name?: string;
-            queues?: components["schemas"]["queue.ManagerQueue"][];
-            requiresDocuments?: boolean;
+        "queue.ManagerQueuesResponse": {
+            items: components["schemas"]["queue.ManagerQueue"][];
         };
         "queue.OperatorHandoffRequest": {
             recipientOperatorId: string;
@@ -756,10 +711,10 @@ export interface components {
         "queue.OperatorQueueDetailResponse": {
             current?: components["schemas"]["queue.OperatorTicketResponse"];
             queue: components["schemas"]["queue.OperatorQueueResponse"];
-            recent: components["schemas"]["queue.OperatorTicketResponse"][];
             waiting: components["schemas"]["queue.OperatorTicketResponse"][];
         };
         "queue.OperatorQueueResponse": {
+            assignedOnly?: boolean;
             branchId: string;
             branchName: string;
             businessDate: string;
@@ -773,103 +728,57 @@ export interface components {
             items: components["schemas"]["queue.OperatorQueueResponse"][];
         };
         "queue.OperatorTicketResponse": {
-            allowsUploads?: boolean;
             businessDate: string;
             id: string;
             joinedAt: string;
-            requestAnswers: components["schemas"]["queue.RequestAnswers"];
-            requestLabels: components["schemas"]["queue.RequestAnswers"];
-            requiresDocuments?: boolean;
+            queueId?: string;
+            queueName?: string;
             status: string;
             ticketNumber: string;
         };
         "queue.QueueErrorResponse": {
             /** @example active_ticket_exists */
             code: string;
-            /** @example You already have an active ticket. Finish or cancel it before joining another service. */
+            /** @example You already have an active ticket for this service today */
             message: string;
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;
         };
-        "queue.RequestAnswers": {
-            [key: string]: string;
-        };
-        "queue.ServiceFormField": {
+        "queue.ServiceQueueResponse": {
+            /** @example 10000000-0000-4000-8000-000000000002 */
             id: string;
-            label: string;
-            options: string[];
-            position: number;
-            required: boolean;
-            type: string;
-        };
-        "queue.ServiceFormFieldInput": {
-            label?: string;
-            options?: string[];
-            required?: boolean;
-            type?: string;
+            /** @example Main queue */
+            name: string;
         };
         "queue.ServiceResponse": {
-            allowsUploads?: boolean;
             /** @example 10000000-0000-4000-8000-000000000001 */
             branchId: string;
             /** @example Quevo Demo Branch */
             branchName: string;
-            documentGuidance?: string;
-            fields: components["schemas"]["queue.ServiceFormField"][];
             /** @example 10000000-0000-4000-8000-000000000002 */
             id: string;
             /** @example General Service */
             name: string;
-            queues: components["schemas"]["queue.AvailableQueue"][];
-            requiresDocuments?: boolean;
-        };
-        "queue.ServiceSummary": {
-            averageServiceSeconds?: number;
-            averageWaitSeconds?: number;
-            cancelled?: number;
-            completed?: number;
-            noShow?: number;
-            skipped?: number;
+            queues: components["schemas"]["queue.ServiceQueueResponse"][];
         };
         "queue.ServicesResponse": {
             items: components["schemas"]["queue.ServiceResponse"][];
         };
-        "queue.TicketDocument": {
-            byteSize?: number;
-            createdAt?: string;
-            fileName?: string;
-            id?: string;
-            mediaType?: string;
-        };
-        "queue.TicketDocumentsResponse": {
-            items: components["schemas"]["queue.TicketDocument"][];
-        };
-        "queue.TicketEvent": {
-            actorId?: string;
-            actorName?: string;
-            fromStatus?: string;
-            id?: string;
-            occurredAt?: string;
-            toStatus?: string;
-        };
         "queue.TicketResponse": {
-            allowsUploads?: boolean;
             /** @example 10000000-0000-4000-8000-000000000001 */
             branchId: string;
             /** @example Quevo Demo Branch */
             branchName: string;
             /** @example 2026-11-07 */
             businessDate: string;
-            documentGuidance?: string;
             /** @example d6d26a41-5c50-4ca9-b4f7-e82d7558da79 */
             id: string;
             /** @example 2026-11-07T12:00:00Z */
             joinedAt: string;
+            /** @example 10000000-0000-4000-8000-000000000002 */
             queueId: string;
+            /** @example Main queue */
             queueName: string;
-            requestAnswers: components["schemas"]["queue.RequestAnswers"];
-            requestLabels: components["schemas"]["queue.RequestAnswers"];
-            requiresDocuments?: boolean;
             /** @example 10000000-0000-4000-8000-000000000002 */
             serviceId: string;
             /** @example General Service */
@@ -879,29 +788,44 @@ export interface components {
             /** @example 1 */
             ticketNumber: string;
         };
-        "queue.assignmentInput": {
-            operatorIds?: string[];
-            queueIds?: string[];
+        "queue.UpdateManagedServiceRequest": {
+            /**
+             * @description Active is required and must not be null.
+             * @example true
+             */
+            active: boolean;
+            /**
+             * @description Name is optional; omit it to keep the current service name.
+             *     When present it must be a non-blank string of 1-80 runes after trimming.
+             * @example Account Opening
+             */
+            name?: string;
         };
-        "queue.historyResponse": {
-            items: components["schemas"]["queue.TicketEvent"][];
-            limit?: number;
-            offset?: number;
-            total?: number;
-        };
-        "queue.managedBranchesResponse": {
-            items: components["schemas"]["queue.ManagedBranch"][];
-        };
-        "queue.managerCounterInput": {
-            active?: boolean;
+        "queue.createCounterRequest": {
+            /** @example Counter 2 */
             name: string;
         };
-        "queue.managerQueueInput": {
-            active?: boolean;
+        "queue.createQueueRequest": {
+            /** @example Priority queue */
             name: string;
         };
-        "queue.managerServiceInput": {
-            active?: boolean;
+        "queue.setCounterAssignmentsRequest": {
+            operatorIds: string[];
+            queueIds: string[];
+        };
+        "queue.setQueueAssignmentsRequest": {
+            operatorIds: string[];
+        };
+        "queue.updateCounterRequest": {
+            /** @example true */
+            active: boolean;
+            /** @example Counter 2 */
+            name: string;
+        };
+        "queue.updateQueueRequest": {
+            /** @example true */
+            active: boolean;
+            /** @example Priority queue */
             name: string;
         };
     };
@@ -1066,81 +990,6 @@ export interface operations {
             };
         };
     };
-    postCustomerQueueTicket: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Branch ID */
-                branchId: string;
-                /** @description Queue ID */
-                queueId: string;
-            };
-            cookie?: never;
-        };
-        /** @description Customer request details */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["queue.JoinTicketRequest"];
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.TicketResponse"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
     postCustomerTicket: {
         parameters: {
             query?: never;
@@ -1153,7 +1002,12 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        /** @description Queue selection */
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["queue.JoinQueueRequest"];
+            };
+        };
         responses: {
             /** @description Created */
             201: {
@@ -1264,7 +1118,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["queue.managedBranchesResponse"];
+                    "application/json": components["schemas"]["queue.ManagedBranchesResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -1285,9 +1139,27 @@ export interface operations {
                     "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
         };
     };
-    getManagerCatalog: {
+    getManagerCounters: {
         parameters: {
             query?: never;
             header?: never;
@@ -1305,7 +1177,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["queue.ManagerCatalog"];
+                    "application/json": components["schemas"]["queue.ManagerCountersResponse"];
                 };
             };
             /** @description Unauthorized */
@@ -1319,6 +1191,15 @@ export interface operations {
             };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1341,7 +1222,7 @@ export interface operations {
         /** @description Counter name */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerCounterInput"];
+                "application/json": components["schemas"]["queue.createCounterRequest"];
             };
         };
         responses: {
@@ -1361,8 +1242,26 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1384,14 +1283,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Counter settings */
+        /** @description Counter name and active state */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerCounterInput"];
+                "application/json": components["schemas"]["queue.updateCounterRequest"];
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description Updated */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1407,8 +1306,35 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1430,14 +1356,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Queue and operator IDs */
+        /** @description Queue and operator assignments */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.assignmentInput"];
+                "application/json": components["schemas"]["queue.setCounterAssignmentsRequest"];
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description Updated */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1453,8 +1379,147 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    getManagerAssignableOperators: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.ManagerOperatorsResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    getManagerQueues: {
+        parameters: {
+            query?: {
+                /** @description Filter by service ID */
+                serviceId?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.ManagerQueuesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1476,14 +1541,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Queue settings */
+        /** @description Queue name and active state */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerQueueInput"];
+                "application/json": components["schemas"]["queue.updateQueueRequest"];
             };
         };
         responses: {
-            /** @description No Content */
+            /** @description Updated */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1499,6 +1564,15 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -1506,6 +1580,165 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    putManagerQueueAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Queue ID */
+                queueId: string;
+            };
+            cookie?: never;
+        };
+        /** @description Operator assignments */
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["queue.setQueueAssignmentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+        };
+    };
+    getManagerServices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.ManagedServicesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };
@@ -1523,7 +1756,7 @@ export interface operations {
         /** @description Service name */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerServiceInput"];
+                "application/json": components["schemas"]["queue.CreateManagedServiceRequest"];
             };
         };
         responses: {
@@ -1533,7 +1766,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["queue.ManagerService"];
+                    "application/json": components["schemas"]["queue.ManagedService"];
                 };
             };
             /** @description Bad Request */
@@ -1545,6 +1778,15 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -1552,6 +1794,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };
@@ -1568,10 +1837,10 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description Service settings */
+        /** @description Service name and active state */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerServiceInput"];
+                "application/json": components["schemas"]["queue.UpdateManagedServiceRequest"];
             };
         };
         responses: {
@@ -1591,6 +1860,15 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
             /** @description Forbidden */
             403: {
                 headers: {
@@ -1600,36 +1878,8 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-        };
-    };
-    putManagerServiceForm: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Branch ID */
-                branchId: string;
-                /** @description Service ID */
-                serviceId: string;
-            };
-            cookie?: never;
-        };
-        /** @description Request form configuration */
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["queue.FormConfiguration"];
-            };
-        };
-        responses: {
-            /** @description No Content */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Bad Request */
-            400: {
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1637,13 +1887,31 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-            /** @description Forbidden */
-            403: {
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };
@@ -1663,7 +1931,7 @@ export interface operations {
         /** @description Queue name */
         requestBody: {
             content: {
-                "application/json": components["schemas"]["queue.managerQueueInput"];
+                "application/json": components["schemas"]["queue.createQueueRequest"];
             };
         };
         responses: {
@@ -1683,91 +1951,6 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
-    getManagerServiceSummary: {
-        parameters: {
-            query: {
-                /** @description Start UTC date */
-                from: string;
-                /** @description End UTC date */
-                to: string;
-            };
-            header?: never;
-            path: {
-                /** @description Branch ID */
-                branchId: string;
-                /** @description Service ID */
-                serviceId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.ServiceSummary"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
-    getTicketHistory: {
-        parameters: {
-            query?: {
-                /** @description Maximum events */
-                limit?: number;
-                /** @description Events to skip */
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                /** @description Ticket ID */
-                ticketId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.historyResponse"];
-                };
-            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -1786,42 +1969,17 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-        };
-    };
-    getOperatorQueueByID: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Branch ID */
-                branchId: string;
-                /** @description Queue ID */
-                queueId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["queue.OperatorQueueDetailResponse"];
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1831,7 +1989,7 @@ export interface operations {
             };
         };
     };
-    postOperatorCallNextByQueue: {
+    postOperatorQueueCallNext: {
         parameters: {
             query?: never;
             header?: never;
@@ -1861,6 +2019,15 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
             /** @description Unauthorized */
             401: {
                 headers: {
@@ -1886,6 +2053,94 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+        };
+    };
+    getOperatorQueueByQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Branch ID */
+                branchId: string;
+                /** @description Queue ID */
+                queueId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.OperatorQueueDetailResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };
@@ -2365,52 +2620,6 @@ export interface operations {
             };
         };
     };
-    getOperatorTicketHistory: {
-        parameters: {
-            query?: {
-                /** @description Maximum events */
-                limit?: number;
-                /** @description Events to skip */
-                offset?: number;
-            };
-            header?: never;
-            path: {
-                /** @description Ticket ID */
-                ticketId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.historyResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
     postOperatorNoShowTicket: {
         parameters: {
             query?: never;
@@ -2432,6 +2641,42 @@ export interface operations {
                     "application/json": components["schemas"]["queue.OperatorTicketResponse"];
                 };
             };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -2439,6 +2684,24 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };
@@ -2837,108 +3100,6 @@ export interface operations {
                     "application/json": components["schemas"]["queue.TicketResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
-    getTicketDocuments: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Ticket ID */
-                ticketId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.TicketDocumentsResponse"];
-                };
-            };
-            /** @description Unauthorized */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-        };
-    };
-    postCustomerTicketDocument: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Ticket ID */
-                ticketId: string;
-            };
-            cookie?: never;
-        };
-        /** @description PDF, PNG, or JPG file (10 MB maximum) */
-        requestBody: {
-            content: {
-                "multipart/form-data": {
-                    /**
-                     * Format: binary
-                     * @description PDF, PNG, or JPG file (10 MB maximum)
-                     */
-                    file: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["queue.TicketDocument"];
-                };
-            };
             /** @description Bad Request */
             400: {
                 headers: {
@@ -2948,6 +3109,33 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
+                };
+            };
             /** @description Conflict */
             409: {
                 headers: {
@@ -2957,56 +3145,22 @@ export interface operations {
                     "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-        };
-    };
-    getTicketDocument: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Ticket ID */
-                ticketId: string;
-                /** @description Document ID */
-                documentId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Binary document contents */
-            200: {
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": string;
+                    "application/json": components["schemas"]["queue.QueueErrorResponse"];
                 };
             };
-            /** @description Unauthorized */
-            401: {
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/octet-stream": components["schemas"]["auth.ErrorResponse"];
-                };
-            };
-            /** @description Forbidden */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": components["schemas"]["queue.QueueErrorResponse"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/octet-stream": components["schemas"]["queue.QueueErrorResponse"];
+                    "application/json": components["schemas"]["auth.ErrorResponse"];
                 };
             };
         };

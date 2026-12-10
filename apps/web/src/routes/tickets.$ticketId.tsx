@@ -6,23 +6,14 @@ import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { CustomerTicketDetails } from '@/components/customer-ticket-details'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
+import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
   cancelCustomerTicket,
   customerQueueOptions,
   customerTicketOptions,
 } from '@/lib/customer-queue'
-import { ticketDocumentsOptions, uploadTicketDocument } from '@/lib/ticket-documents'
 import { usePageActivity } from '@/lib/use-page-activity'
 
 export const Route = createFileRoute('/tickets/$ticketId')({
@@ -38,50 +29,30 @@ export const Route = createFileRoute('/tickets/$ticketId')({
 function CustomerTicketPage() {
   const { user } = Route.useRouteContext()
   const { ticketId } = Route.useParams()
-  const queryClient = useQueryClient()
   const [feedback, setFeedback] = useState<{ message: string; kind: 'success' | 'error' } | null>(
     null,
   )
-  const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
   const pageActive = usePageActivity()
   const ticketQuery = useQuery({
     ...customerTicketOptions(user.id, ticketId),
-    refetchInterval: pageActive ? 10_000 : false,
-    refetchOnWindowFocus: true,
-    refetchOnReconnect: true,
+    ...automaticRefreshOptions(pageActive),
   })
-  const documentsQuery = useQuery({
-    ...ticketDocumentsOptions(`customer:${user.id}`, ticketId),
-    enabled: Boolean(ticketQuery.data?.allowsUploads),
-  })
-  const uploadMutation = useMutation({
-    mutationFn: (file: File) => uploadTicketDocument(ticketId, file),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: ticketDocumentsOptions(`customer:${user.id}`, ticketId).queryKey,
-      })
-      setFeedback({ message: 'Document uploaded.', kind: 'success' })
-    },
-  })
+  const queryClient = useQueryClient()
   const cancelMutation = useMutation({
-    mutationFn: () => cancelCustomerTicket({ data: ticketId }),
-    onSuccess: async (ticket) => {
-      queryClient.setQueryData(customerTicketOptions(user.id, ticketId).queryKey, ticket)
-      await queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
+    mutationFn: (id: string) => cancelCustomerTicket({ data: id }),
+    onSuccess: async (cancelled) => {
+      queryClient.setQueryData(customerTicketOptions(user.id, cancelled.id).queryKey, cancelled)
       setFeedback({ message: 'Ticket cancelled.', kind: 'success' })
-      setCancelDialogOpen(false)
+      await queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
     },
   })
+  const ticket = ticketQuery.data
 
   async function refreshStatus() {
     if (ticketQuery.isFetching) return
     setFeedback(null)
     const result = await ticketQuery.refetch()
-    setFeedback(
-      result.isError
-        ? { message: 'Could not refresh ticket status. Please try again.', kind: 'error' }
-        : { message: 'Ticket status updated.', kind: 'success' },
-    )
+    if (result.isSuccess) setFeedback({ message: 'Ticket status updated.', kind: 'success' })
   }
 
   return (
@@ -106,38 +77,28 @@ function CustomerTicketPage() {
 
         {ticketQuery.isPending ? (
           <LoadingMessage>Loading your ticket…</LoadingMessage>
-        ) : ticketQuery.data ? (
+        ) : ticket ? (
           <CustomerTicketDetails
+            cancelError={cancelMutation.error?.message ?? ''}
             cancelling={cancelMutation.isPending}
-            documents={documentsQuery.data}
-            documentsError={documentsQuery.isError ? documentsQuery.error.message : ''}
             feedback={
-              feedback ??
-              (cancelMutation.error
-                ? { message: cancelMutation.error.message, kind: 'error' }
-                : uploadMutation.error
-                  ? { message: uploadMutation.error.message, kind: 'error' }
-                  : ticketQuery.isRefetchError
-                    ? {
-                        message:
-                          'Could not sync the latest status. Showing the last saved ticket; try refreshing again.',
-                        kind: 'error',
-                      }
-                    : null)
+              ticketQuery.isRefetchError
+                ? {
+                    message:
+                      'Could not sync the latest status. Showing your last saved ticket; try refreshing again.',
+                    kind: 'error',
+                  }
+                : feedback
             }
             onCancel={() => {
+              if (cancelMutation.isPending) return
               cancelMutation.reset()
               setFeedback(null)
-              setCancelDialogOpen(true)
+              cancelMutation.mutate(ticket.id)
             }}
             onRefresh={() => void refreshStatus()}
-            onUpload={(file) => {
-              setFeedback(null)
-              uploadMutation.mutate(file)
-            }}
             refreshing={ticketQuery.isFetching}
-            uploading={uploadMutation.isPending}
-            ticket={ticketQuery.data}
+            ticket={ticket}
           />
         ) : ticketQuery.isError ? (
           <div className="my-6 space-y-4">
@@ -158,39 +119,6 @@ function CustomerTicketPage() {
             </Button>
           </div>
         ) : null}
-        <AlertDialog
-          onOpenChange={(open) => {
-            if (!cancelMutation.isPending) setCancelDialogOpen(open)
-          }}
-          open={cancelDialogOpen}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Leave this queue?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Your waiting ticket will be cancelled and cannot be restored. You can join an active
-                service again if you still need help.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            {cancelMutation.error ? (
-              <p className="text-sm text-status-danger" role="alert">
-                {cancelMutation.error.message}
-              </p>
-            ) : null}
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={cancelMutation.isPending}>
-                Keep my ticket
-              </AlertDialogCancel>
-              <Button
-                disabled={cancelMutation.isPending}
-                onClick={() => cancelMutation.mutate()}
-                variant="destructive"
-              >
-                {cancelMutation.isPending ? 'Cancelling…' : 'Leave queue'}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </section>
     </AuthenticatedShell>
   )

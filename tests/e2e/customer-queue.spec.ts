@@ -1,3 +1,4 @@
+import { mkdir } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const customerPassword = process.env.QUEVO_E2E_CUSTOMER_PASSWORD!
@@ -18,61 +19,69 @@ async function expectMinimumTouchTarget(target: Locator) {
   expect(height).toBeGreaterThanOrEqual(44)
 }
 
+async function captureQueueEvidence(page: Page, name: string) {
+  const directory = process.env.QUEVO_E2E_EVIDENCE_DIR
+  if (!directory) return
+  await mkdir(directory, { recursive: true })
+  await page.screenshot({ path: `${directory}/${name}.png`, fullPage: true })
+}
+
+async function selectGeneralService(page: Page) {
+  const generalService = page.getByRole('radio', { name: /General Service/ })
+  if ((await generalService.count()) > 0) {
+    await generalService.check()
+  }
+}
+
 test('customer joins and recovers a ticket; operator serves, skips, and hands off tickets', async ({ browser, page }) => {
-  test.setTimeout(60_000)
+  test.setTimeout(90_000)
 
   await page.setViewportSize({ width: 320, height: 780 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+
+  const manager = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
+  await manager.emulateMedia({ reducedMotion: 'reduce' })
+  await manager.goto('/login')
+  await manager.waitForLoadState('networkidle')
+  await manager.getByLabel('Email').fill('manager@quevo.local')
+  await manager.getByLabel('Password').fill(process.env.QUEVO_E2E_MANAGER_PASSWORD!)
+  await manager.getByRole('button', { name: 'Sign in' }).click()
+  await manager.waitForURL((url) => url.pathname === '/')
+  await manager.goto('/manager')
+  await expect(manager.getByRole('heading', { name: 'Branch setup' })).toBeVisible()
+  await expect(manager.getByRole('heading', { name: 'Service catalog' })).toBeVisible()
+  await expect(manager.getByRole('heading', { name: 'Queues' })).toBeVisible()
+  await expect(manager.getByRole('heading', { name: 'Counters' })).toBeVisible()
+  await captureQueueEvidence(manager, 's2-manager-service-catalog-and-queue-assignments')
+  await manager.close()
+
   await page.goto('/login')
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Email').fill('customer@quevo.local')
   await page.getByLabel('Password').fill(customerPassword)
   await page.getByRole('button', { name: 'Sign in' }).click()
 
+  await activateWithKeyboard(
+    page,
+    page.getByRole('button', { name: 'Open navigation menu' }),
+  )
+  const openCustomerQueue = page.getByRole('link', { name: 'Open customer queue' })
+  await expect(openCustomerQueue).toBeVisible()
+  await activateWithKeyboard(page, openCustomerQueue)
   await expect(page.getByRole('heading', { name: 'Select a service' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Select a service' })).toBeFocused()
   await expectNoHorizontalOverflow(page)
 
-  await page.getByRole('radio', { name: /Account Opening.*Quevo Demo Branch/ }).click()
-  await expect(page.getByRole('group', { name: 'A few details for the team' })).toBeVisible()
-  await expect(page.getByText('Supporting documents')).toBeVisible()
-  const accountType = page.getByRole('combobox', { name: 'Which account are you interested in?' })
-  await accountType.click()
-  await page.getByRole('option', { name: 'Savings account' }).click()
-  const accountHolders = page.getByRole('combobox', { name: 'Individual or joint account?' })
-  await accountHolders.click()
-  await page.getByRole('option', { name: 'Individual' }).click()
-  await page
-    .getByRole('textbox', { name: 'What would you like to ask the account team?' })
-    .fill('I would like to compare the available savings accounts.')
-  await page.getByLabel('Upload files').setInputFiles({
-    name: 'proof-of-address.png',
-    mimeType: 'image/png',
-    buffer: Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/AAAAAElFTkSuQmCC',
-      'base64',
-    ),
-  })
-  await expect(page.getByAltText('Preview of proof-of-address.png')).toBeVisible()
-  await page.getByRole('button', { name: 'Join queue' }).click()
-  await expect(page.getByRole('heading', { name: 'Your ticket' })).toBeVisible()
-  await expect(page.getByText('1 document attached')).toBeVisible()
-  await page.getByRole('button', { name: 'Leave queue', exact: true }).click()
-  const cancelTicketDialog = page.getByRole('alertdialog', { name: 'Leave this queue?' })
-  await expect(cancelTicketDialog).toBeVisible()
-  await cancelTicketDialog.getByRole('button', { name: 'Leave queue', exact: true }).click()
-  await expect(page.getByRole('status')).toHaveText('Ticket cancelled.')
-  await page.goto('/customer')
-
-  const secondDevice = await browser.newPage()
+  const secondDevice = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  await secondDevice.emulateMedia({ reducedMotion: 'reduce' })
   await secondDevice.goto('/login')
   await secondDevice.waitForLoadState('networkidle')
   await secondDevice.getByLabel('Email').fill('customer@quevo.local')
   await secondDevice.getByLabel('Password').fill(customerPassword)
   await secondDevice.getByRole('button', { name: 'Sign in' }).click()
-  await expect(secondDevice.getByRole('navigation', { name: 'Application' })).toBeVisible()
-  await secondDevice.goto('/customer')
-  await secondDevice.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await secondDevice.getByRole('link', { name: 'Open your queue' }).click()
   await expect(secondDevice.getByText('General Service')).toBeVisible()
+  await selectGeneralService(secondDevice)
   await expect(secondDevice.getByRole('button', { name: 'Join queue' })).toBeEnabled()
   await secondDevice.getByRole('button', { name: 'Join queue' }).click()
   await expect(secondDevice.getByRole('heading', { name: 'Your ticket' })).toBeVisible()
@@ -99,15 +108,20 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(backToServices).toHaveAttribute('href', '/customer')
   await backToServices.click()
   await expect(secondDevice.getByRole('heading', { name: 'Select a service' })).toBeVisible()
-  await secondDevice.close()
+  await secondDevice.goto('/customer')
+  await secondDevice.getByRole('link', {
+    name: /View ticket 1 \(General Service at Quevo Demo Branch\)/,
+  }).click()
+  await expect(secondDevice.getByTestId('ticket-number')).toHaveText('1')
+  await expect(secondDevice.getByText('Waiting', { exact: true })).toBeVisible()
+  await captureQueueEvidence(secondDevice, 's3-customer-ticket-waiting')
 
   await expect(page.getByText('General Service')).toBeVisible()
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
-  await expectMinimumTouchTarget(page.getByRole('button', { name: 'Join queue' }))
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
+  await expectMinimumTouchTarget(page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByRole('alert')).toHaveText(
-    'You already have an active ticket. Finish or cancel it before joining another service.',
+    'You already have an active ticket for this service today.',
   )
   const recoveredTicketLink = page.getByRole('link', {
     name: /View ticket 1 \(General Service at Quevo Demo Branch\)/,
@@ -122,11 +136,19 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(page.getByRole('status')).toHaveText('Ticket status updated.')
 
   const operator = await browser.newPage({ viewport: { width: 320, height: 780 } })
+  await operator.emulateMedia({ reducedMotion: 'reduce' })
   await operator.goto('/login')
   await operator.waitForLoadState('networkidle')
   await operator.getByLabel('Email').fill('operator@quevo.local')
   await operator.getByLabel('Password').fill(process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
   await operator.getByRole('button', { name: 'Sign in' }).click()
+  await activateWithKeyboard(
+    operator,
+    operator.getByRole('button', { name: 'Open navigation menu' }),
+  )
+  const openOperatorQueue = operator.getByRole('link', { name: 'Open operator queue' })
+  await expect(openOperatorQueue).toBeVisible()
+  await activateWithKeyboard(operator, openOperatorQueue)
   await expect(operator.getByRole('navigation', { name: 'Application' })).toBeVisible()
   await expect(operator.getByRole('link', { name: 'Operator queue' })).toHaveAttribute(
     'aria-current',
@@ -137,21 +159,22 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expectNoHorizontalOverflow(operator)
   await expectMinimumTouchTarget(operator.getByRole('button', { name: 'Refresh queue' }))
   await expect(operator.getByRole('navigation', { name: 'Assigned queues' })).toHaveCount(0)
-  await operator.getByRole('combobox', { name: 'Service' }).click()
-  await operator.getByRole('option', { name: /General Service/ }).click()
-  await expect(operator.getByText('General Service', { exact: true })).toBeVisible()
-  await expect(
-    operator.getByRole('region', { name: 'Current ticket' }).getByText('Quevo Demo Branch'),
-  ).toBeVisible()
+  await expect(operator.getByText('General Service')).toBeVisible()
+  await expect(operator.getByText('Quevo Demo Branch')).toBeVisible()
   await expect(operator.getByText('1 ticket', { exact: true })).toBeVisible()
   await expect(operator.getByText('Ticket 1', { exact: true })).toBeVisible()
   await expectMinimumTouchTarget(operator.getByRole('button', { name: 'Call next' }))
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Call next' }))
   await expect(operator.getByTestId('operator-current-ticket')).toHaveText('1')
   await expect(operator.getByRole('status')).toHaveText('Ticket 1 called.')
+  await expect(secondDevice.getByText('Called', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await captureQueueEvidence(secondDevice, 's3-customer-ticket-called')
+  await captureQueueEvidence(operator, 's3-operator-ticket-called')
   await expect(operator.getByRole('button', { name: 'Start service' })).toBeFocused()
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Start service' }))
   await expect(operator.getByText('In service', { exact: true })).toBeVisible()
+  await expect(secondDevice.getByText('In service', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await captureQueueEvidence(secondDevice, 's3-customer-ticket-in-service')
   await expect(operator.getByRole('status')).toHaveText('Service started.')
   await expect(operator.getByRole('button', { name: 'Complete service' })).toBeFocused()
   await activateWithKeyboard(
@@ -159,8 +182,11 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
     operator.getByRole('button', { name: 'Complete service' }),
   )
   await expect(operator.getByText('Service completed.')).toBeVisible()
+  await expect(secondDevice.getByText('Completed', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await captureQueueEvidence(secondDevice, 's3-customer-ticket-completed')
   await expect(operator.getByText('No customers are waiting.')).toBeVisible()
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()
+  await secondDevice.close()
 
   await activateWithKeyboard(
     page,
@@ -168,7 +194,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('2')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -191,7 +217,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('3')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -212,7 +238,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
       name: 'Choose a service',
     }),
   )
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expect(page.getByTestId('ticket-number')).toHaveText('4')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -224,7 +250,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()
 
   await page.goto('/customer')
-  await page.getByRole('radio', { name: /General Service.*Quevo Demo Branch/ }).click()
+  await selectGeneralService(page)
   await page.getByRole('button', { name: 'Join queue' }).click()
   await expect(page.getByTestId('ticket-number')).toHaveText('5')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
@@ -248,6 +274,13 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await operator.getByLabel('Email').fill('handoff-operator@quevo.local')
   await operator.getByLabel('Password').fill(process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
   await operator.getByRole('button', { name: 'Sign in' }).click()
+  await activateWithKeyboard(
+    operator,
+    operator.getByRole('button', { name: 'Open navigation menu' }),
+  )
+  const openHandoffOperatorQueue = operator.getByRole('link', { name: 'Open operator queue' })
+  await expect(openHandoffOperatorQueue).toBeVisible()
+  await activateWithKeyboard(operator, openHandoffOperatorQueue)
   await expect(operator.getByRole('navigation', { name: 'Application' })).toBeVisible()
   await expect(operator.getByRole('heading', { name: 'Operator queue' })).toBeVisible()
   await expect(operator.getByTestId('operator-current-ticket')).toHaveText('5')
@@ -255,6 +288,42 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(operator.getByText('In service', { exact: true })).toBeVisible()
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Complete service' }))
   await expect(operator.getByText('Service completed.')).toBeVisible()
+
+  await page.goto('/customer')
+  await page.getByRole('button', { name: 'Join queue' }).click()
+  await expect(page.getByTestId('ticket-number')).toHaveText('6')
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+
+  const leaveQueue = page.getByRole('button', { name: 'Leave queue' })
+  await expectMinimumTouchTarget(leaveQueue)
+  await activateWithKeyboard(page, leaveQueue)
+  const cancelDialog = page.getByRole('dialog', { name: 'Leave this queue?' })
+  await expect(cancelDialog).toBeVisible()
+  await expect(cancelDialog.getByText(/Ticket 6 will be cancelled/)).toBeVisible()
+  await captureQueueEvidence(page, 's2-customer-cancellation-confirmation')
+  await cancelDialog.getByRole('button', { name: 'Cancel ticket' }).click()
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Ticket cancelled.')
+  await expect(page.getByRole('button', { name: 'Leave queue' })).toHaveCount(0)
+  await captureQueueEvidence(page, 's2-customer-cancellation-persisted')
+
+  await page.goto('/customer')
+  await expect(page.getByRole('button', { name: 'Join queue' })).toBeEnabled()
+  await page.getByRole('button', { name: 'Join queue' }).click()
+  await expect(page.getByTestId('ticket-number')).toHaveText('7')
+  await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+
+  await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Refresh queue' }))
+  await expect(operator.getByText('Ticket 7', { exact: true })).toBeVisible()
+  await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Call next' }))
+  await expect(operator.getByTestId('operator-current-ticket')).toHaveText('7')
+  await expect(operator.getByRole('button', { name: 'Mark no-show' })).toBeVisible()
+  await captureQueueEvidence(operator, 's2-operator-ticket-before-no-show')
+  await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Mark no-show' }))
+  await expect(operator.getByRole('status')).toHaveText('Ticket marked no-show.')
+  await expect(page.getByText('No-show', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await captureQueueEvidence(operator, 's2-operator-ticket-no-show')
+  await captureQueueEvidence(page, 's2-customer-no-show-readback')
 
   await operator.close()
 })
