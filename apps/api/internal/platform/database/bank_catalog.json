@@ -2,6 +2,7 @@
   {
     "id": "10000000-0000-4000-8000-000000000010",
     "name": "Account Opening",
+    "documentGuidance": "Attach the photo ID or proof of address requested by the branch.",
     "fields": [
       {"id": "10000000-0000-4000-8000-000000000020", "type": "single_select", "label": "Which account are you interested in?", "required": true, "options": ["Everyday account", "Savings account", "Fixed-term deposit"]},
       {"id": "10000000-0000-4000-8000-000000000025", "type": "single_select", "label": "Individual or joint account?", "required": true, "options": ["Individual", "Joint"]},
@@ -20,6 +21,7 @@
   {
     "id": "10000000-0000-4000-8000-000000000012",
     "name": "Personal Loan Application",
+    "documentGuidance": "Attach proof of income or the supporting document requested by the loan officer.",
     "fields": [
       {"id": "10000000-0000-4000-8000-000000000022", "type": "single_select", "label": "Which loan product would you like to discuss?", "required": true, "options": ["Personal loan", "Home loan", "Vehicle loan"]},
       {"id": "10000000-0000-4000-8000-000000000029", "type": "single_select", "label": "Is this a new application or a follow-up?", "required": true, "options": ["New application", "Follow-up"]},

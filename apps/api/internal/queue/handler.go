@@ -19,12 +19,13 @@ type ServiceQueueResponse struct {
 }
 
 type ServiceResponse struct {
-	ID            string                 `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
-	BranchID      string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
-	BranchName    string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
-	Name          string                 `json:"name" binding:"required" example:"General Service"`
-	Queues        []ServiceQueueResponse `json:"queues" binding:"required"`
-	RequestFields []ServiceRequestField  `json:"requestFields,omitempty"`
+	ID               string                 `json:"id" binding:"required" example:"10000000-0000-4000-8000-000000000002"`
+	BranchID         string                 `json:"branchId" binding:"required" example:"10000000-0000-4000-8000-000000000001"`
+	BranchName       string                 `json:"branchName" binding:"required" example:"Quevo Demo Branch"`
+	Name             string                 `json:"name" binding:"required" example:"General Service"`
+	Queues           []ServiceQueueResponse `json:"queues" binding:"required"`
+	RequestFields    []ServiceRequestField  `json:"requestFields,omitempty"`
+	DocumentGuidance string                 `json:"documentGuidance,omitempty"`
 }
 
 type ServicesResponse struct {
@@ -75,10 +76,14 @@ func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, reposito
 	customerRoutes.Use(auth.RequireSession(authService), auth.RequireRoles(auth.RoleCustomer))
 	customerRoutes.GET("/services", handler.listServices)
 	customerRoutes.POST("/branches/:branchID/services/:serviceID/tickets", handler.joinQueue)
+	customerRoutes.POST("/branches/:branchID/services/:serviceID/tickets/with-documents", handler.joinQueueWithDocuments)
 	customerRoutes.GET("/tickets/active", handler.listActiveTickets)
 	customerRoutes.GET("/tickets/:ticketID", handler.getTicket)
 	customerRoutes.POST("/tickets/:ticketID/cancel", handler.cancelTicket)
 	customerRoutes.POST("/tickets/:ticketID/feedback", handler.submitTicketFeedback)
+	documentRoutes := routes.Group("/tickets/:ticketID/documents", auth.RequireSession(authService))
+	documentRoutes.GET("", handler.listTicketDocuments)
+	documentRoutes.GET("/:documentID", handler.getTicketDocument)
 	registerOperatorRoutes(routes, authService, repository)
 	registerManagerRoutes(routes, authService, repository)
 }
@@ -122,6 +127,7 @@ func (h Handler) listServices(c *gin.Context) {
 		item := ServiceResponse{
 			ID: service.ID, BranchID: service.BranchID, BranchName: service.BranchName, Name: service.Name,
 			Queues: make([]ServiceQueueResponse, 0, len(service.Queues)), RequestFields: service.RequestFields,
+			DocumentGuidance: service.DocumentGuidance,
 		}
 		for _, queue := range service.Queues {
 			item.Queues = append(item.Queues, ServiceQueueResponse(queue))
@@ -160,6 +166,19 @@ type JoinQueueRequest struct {
 // @Failure 503 {object} auth.ErrorResponse
 // @Router /branches/{branchId}/services/{serviceId}/tickets [post]
 func (h Handler) joinQueue(c *gin.Context) {
+	var req JoinQueueRequest
+	// A missing or empty body selects the compatible main queue.
+	if c.Request.Body != nil {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
+		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+			writeQueueError(c, http.StatusBadRequest, "invalid_request", "Provide valid queue and request form details")
+			return
+		}
+	}
+	h.createWaitingTicket(c, req, nil)
+}
+
+func (h Handler) createWaitingTicket(c *gin.Context, req JoinQueueRequest, documents []ticketDocumentUpload) {
 	if h.repository == nil {
 		writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Queue joining is temporarily unavailable")
 		return
@@ -177,15 +196,6 @@ func (h Handler) joinQueue(c *gin.Context) {
 		writeQueueError(c, http.StatusUnauthorized, "unauthorized", "Authentication is required")
 		return
 	}
-	var req JoinQueueRequest
-	// A missing or empty body selects the compatible main queue.
-	if c.Request.Body != nil {
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 64<<10)
-		if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
-			writeQueueError(c, http.StatusBadRequest, "invalid_request", "Provide valid queue and request form details")
-			return
-		}
-	}
 	queueID := strings.TrimSpace(req.QueueID)
 	if queueID != "" {
 		if _, err := uuid.Parse(queueID); err != nil {
@@ -199,7 +209,16 @@ func (h Handler) joinQueue(c *gin.Context) {
 		ServiceID:      serviceID,
 		QueueID:        queueID,
 		RequestAnswers: req.RequestAnswers,
+		documents:      documents,
 	})
+	if errors.Is(err, errDocumentsRequired) {
+		writeQueueError(c, http.StatusBadRequest, "invalid_ticket_documents", "Attach at least one supporting document to join this service.")
+		return
+	}
+	if errors.Is(err, errDocumentsDisabled) {
+		writeQueueError(c, http.StatusBadRequest, "invalid_ticket_documents", "This service does not accept supporting documents.")
+		return
+	}
 	if errors.Is(err, ErrInvalidServiceAnswers) {
 		writeQueueError(c, http.StatusBadRequest, "invalid_request_answers", "Review the latest request form and check your answers.")
 		return

@@ -108,6 +108,7 @@ export default async function globalSetup() {
     process.env.QUEVO_E2E_CUSTOMER_PASSWORD = customerPassword
     process.env.QUEVO_E2E_OPERATOR_PASSWORD = operatorPassword
     process.env.QUEVO_E2E_MANAGER_PASSWORD = managerPassword
+    process.env.QUEVO_E2E_DATABASE_URL = databaseURL
   } catch (error) {
     await cleanup()
     throw error

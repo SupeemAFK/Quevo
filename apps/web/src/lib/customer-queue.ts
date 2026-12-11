@@ -4,11 +4,22 @@ import { getCookie, setResponseHeader } from '@tanstack/react-start/server'
 import { createApiClient } from './api-client'
 import { SESSION_COOKIE_NAME } from './session'
 
-type JoinQueueInput = {
+export type JoinQueueInput = {
   branchId: string
   serviceId: string
   queueId?: string
   requestAnswers?: Record<string, string>
+}
+
+export function joinCustomerQueue(selection: JoinQueueInput, files: File[] = []) {
+  if (!files.length) return joinQueue({ data: selection })
+  const { branchId, serviceId, ...request } = selection
+  const form = new FormData()
+  form.set('branchId', branchId)
+  form.set('serviceId', serviceId)
+  form.set('request', JSON.stringify(request))
+  for (const file of files) form.append('documents', file)
+  return joinQueueWithDocuments({ data: form })
 }
 
 function apiBaseUrl() {
@@ -71,9 +82,37 @@ export const joinQueue = createServerFn({ method: 'POST' })
     if (response.status === 409) {
       throw new Error('You already have an active ticket for this service today.')
     }
-    if (error?.code === 'invalid_request_answers') throw new Error(error.message)
+    if (error?.code === 'invalid_request_answers' || error?.code === 'invalid_ticket_documents')
+      throw new Error(error.message)
     if (response.status === 404) throw new Error('This service is no longer available.')
     if (!response.ok || !ticket) throw new Error('Could not join the queue. Please try again.')
+    return ticket
+  })
+
+const joinQueueWithDocuments = createServerFn({ method: 'POST' })
+  .validator((data: FormData) => data)
+  .handler(async ({ data }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const branchId = encodeURIComponent(String(data.get('branchId') ?? ''))
+    const serviceId = encodeURIComponent(String(data.get('serviceId') ?? ''))
+    data.delete('branchId')
+    data.delete('serviceId')
+    const {
+      data: ticket,
+      error,
+      response,
+    } = await createApiClient(`${apiBaseUrl()}/api/v1`).POST(
+      '/branches/{branchId}/services/{serviceId}/tickets/with-documents',
+      {
+        params: { path: { branchId, serviceId } },
+        body: { documents: [] },
+        bodySerializer: () => data,
+        headers: { Authorization: `Bearer ${sessionToken()}` },
+      },
+    )
+    if (!response.ok || !ticket) {
+      throw new Error(error?.message ?? 'Could not join the queue. Please try again.')
+    }
     return ticket
   })
 

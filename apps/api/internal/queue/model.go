@@ -35,10 +35,11 @@ type ServiceQueue struct {
 }
 
 type AvailableService struct {
-	ID            string                `gorm:"column:id"`
-	BranchID      string                `gorm:"column:branch_id"`
-	BranchName    string                `gorm:"column:branch_name"`
-	Name          string                `gorm:"column:name"`
-	Queues        []ServiceQueue        `gorm:"-"`
-	RequestFields []ServiceRequestField `gorm:"column:service_request_fields;serializer:json"`
+	ID               string                `gorm:"column:id"`
+	BranchID         string                `gorm:"column:branch_id"`
+	BranchName       string                `gorm:"column:branch_name"`
+	Name             string                `gorm:"column:name"`
+	Queues           []ServiceQueue        `gorm:"-"`
+	RequestFields    []ServiceRequestField `gorm:"column:service_request_fields;serializer:json"`
+	DocumentGuidance string
 }

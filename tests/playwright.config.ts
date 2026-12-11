@@ -12,7 +12,7 @@ export default defineConfig({
   projects: [
     {
       name: 'chromium',
-      testIgnore: /manager-catalog\.spec\.ts/,
+      testIgnore: /(?:manager-catalog|ticket-documents)\.spec\.ts/,
       use: { ...devices['Desktop Chrome'] },
     },
     {
@@ -21,6 +21,13 @@ export default defineConfig({
       name: 'catalog',
       testMatch: /manager-catalog\.spec\.ts/,
       dependencies: ['chromium'],
+      use: { ...devices['Desktop Chrome'] },
+    },
+    {
+      // The optional demo catalog changes the default service picker.
+      name: 'bank-documents',
+      testMatch: /ticket-documents\.spec\.ts/,
+      dependencies: ['catalog'],
       use: { ...devices['Desktop Chrome'] },
     },
   ],

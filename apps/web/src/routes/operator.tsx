@@ -7,6 +7,7 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { OperatorQueue } from '@/components/operator-queue'
 import { OperatorServiceNavigation } from '@/components/operator-service-navigation'
 import { PageHeading } from '@/components/page-heading'
+import { TicketDocuments } from '@/components/ticket-documents'
 import { TicketHistory } from '@/components/ticket-history'
 import { Button } from '@/components/ui/button'
 import {
@@ -286,6 +287,11 @@ function OperatorPage() {
                           },
                         }
                       : undefined
+                  }
+                  ticketDocuments={
+                    queue.data.current ? (
+                      <TicketDocuments ticketId={queue.data.current.id} userId={user.id} />
+                    ) : null
                   }
                   ticketHistory={
                     queue.data.current ? (

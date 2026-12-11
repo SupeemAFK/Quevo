@@ -35,6 +35,7 @@ type Props = {
   onAction: (action: Action) => void
   onRefresh: () => void
   ticketHistory?: ReactNode
+  ticketDocuments?: ReactNode
   currentTicketElsewhere?: { queueLabel: string; onOpen: () => void }
   onHandoff?: (source: HTMLButtonElement) => void
 }
@@ -50,6 +51,7 @@ export function OperatorQueue({
   onRefresh,
   onHandoff,
   ticketHistory,
+  ticketDocuments,
   currentTicketElsewhere,
 }: Props) {
   const { current, waiting } = detail
@@ -376,6 +378,7 @@ export function OperatorQueue({
             {current?.requestAnswers?.length ? (
               <ServiceRequestAnswers answers={current.requestAnswers} />
             ) : null}
+            {ticketDocuments}
             {ticketHistory}
           </section>
 
