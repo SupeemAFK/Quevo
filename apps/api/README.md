@@ -25,6 +25,8 @@ make seed-demo
 
 The seed creates one UTC demo branch, one active service, a customer, an operator, and the operator's service authorization. It generates a random password for each new account and stores the bcrypt hash in PostgreSQL. Run it in a private terminal and save the generated login details when they appear. Rerunning the seed preserves existing passwords.
 
+Run `go run ./cmd/seed -bank-catalog` after the demo seed to add the five synthetic banking services and their sample forms. This adds missing services to the demo branch and preserves existing service definitions and operator assignments.
+
 ## Logging
 
 Zap writes structured JSON for application and HTTP request logs. Request logs include the method, matched route, status, and latency; query strings are omitted. Panic recovery also logs a stack trace.

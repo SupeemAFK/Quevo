@@ -1,4 +1,4 @@
-import { Check, Layers3, MapPin } from 'lucide-react'
+import { Check, Layers3, MapPin, Ticket } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { components } from '@/client/api/schema'
 
@@ -12,6 +12,10 @@ type Props = {
 
 function keyFor(queue: QueueOption) {
   return `${queue.branchId}:${queue.queueId}`
+}
+
+function queueWorkLabel(queue: QueueOption) {
+  return queue.assignedOnly ? 'Current ticket only' : `${queue.waitingCount ?? 0} waiting`
 }
 
 export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }: Props) {
@@ -38,7 +42,8 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
         >
           {queues.map((queue) => (
             <option key={keyFor(queue)} value={keyFor(queue)}>
-              {queue.serviceName} · {queue.queueName} · {queue.branchName}
+              {queue.hasCurrentTicket && !queue.assignedOnly ? 'Current ticket · ' : ''}
+              {queueWorkLabel(queue)} · {queue.serviceName} · {queue.queueName} · {queue.branchName}
             </option>
           ))}
         </select>
@@ -49,6 +54,7 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
         <ul className="divide-y border-y">
           {queues.map((queue) => {
             const active = selectedQueueKey === keyFor(queue)
+            const hasWaiting = !queue.assignedOnly && (queue.waitingCount ?? 0) > 0
             return (
               <li key={keyFor(queue)}>
                 <motion.button
@@ -67,19 +73,36 @@ export function OperatorServiceNavigation({ queues, selectedQueueKey, onSelect }
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                     />
                   ) : null}
-                  <span className="flex items-center justify-between gap-2 truncate">
-                    <span className="flex items-center gap-2 truncate">
-                      <Layers3 aria-hidden="true" className="shrink-0" size={16} />
+                  <span className="flex items-start gap-2">
+                    <Layers3 aria-hidden="true" className="mt-0.5 shrink-0" size={16} />
+                    <span className="min-w-0 flex-1 break-words">
                       {queue.serviceName} · {queue.queueName}
                     </span>
                     {active ? (
-                      <Check aria-hidden="true" className="shrink-0 text-brand-green" size={16} />
+                      <Check
+                        aria-hidden="true"
+                        className="mt-0.5 shrink-0 text-brand-green"
+                        size={16}
+                      />
                     ) : null}
                   </span>
-                  <span className="mt-1 flex items-center gap-1.5 truncate text-sm font-normal text-muted-foreground">
-                    <MapPin aria-hidden="true" size={13} />
-                    {queue.branchName}
+                  <span className="mt-1 flex flex-wrap items-start gap-x-3 gap-y-1 text-sm font-normal text-muted-foreground">
+                    <span className="flex min-w-0 items-start gap-1.5">
+                      <MapPin aria-hidden="true" className="mt-0.5 shrink-0" size={13} />
+                      <span className="min-w-0 break-words">{queue.branchName}</span>
+                    </span>
+                    <span
+                      className={`ml-auto shrink-0 tabular-nums ${hasWaiting ? 'font-medium text-foreground' : ''}`}
+                    >
+                      {queueWorkLabel(queue)}
+                    </span>
                   </span>
+                  {queue.hasCurrentTicket && !queue.assignedOnly ? (
+                    <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-brand-green">
+                      <Ticket aria-hidden="true" className="shrink-0" size={14} />
+                      Current ticket
+                    </span>
+                  ) : null}
                 </motion.button>
               </li>
             )

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('server-rendered landing and login content stays visible without JavaScript', async ({
   browser,
 }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false })
+  const context = await browser.newContext({ javaScriptEnabled: false, reducedMotion: 'reduce' })
   const page = await context.newPage()
 
   try {
@@ -12,11 +12,15 @@ test('server-rendered landing and login content stays visible without JavaScript
     await expect(page.locator('#hero-heading span').first()).toHaveCSS('opacity', '1')
     await expect(page.locator('#queue-demo').locator('xpath=..')).toHaveCSS('opacity', '1')
     await expect(page.locator('#workflows article').first()).toHaveCSS('opacity', '1')
+    const artwork = page.locator('section[aria-labelledby="hero-heading"] > svg')
+    await expect(artwork.getByText('A12', { exact: true }).filter({ visible: true })).toBeVisible()
+    await expect(page.locator('animateMotion')).toHaveCount(0)
 
     const login = await page.goto('/login')
     expect(login?.status()).toBe(200)
     await expect(page.locator('#login-welcome-heading span').first()).toHaveCSS('opacity', '1')
     await expect(page.locator('#login-heading').locator('xpath=..')).toHaveCSS('opacity', '1')
+    await expect(page.locator('animateMotion')).toHaveCount(0)
   } finally {
     await context.close()
   }
@@ -100,6 +104,27 @@ test('landing page explains Quevo and its sample queue stays local', async ({ pa
   await expect(page.getByRole('status')).toHaveText('Ticket A101 is marked served.')
 
   expect(apiRequests).toEqual([])
+})
+
+test('landing artwork is visible on mobile and respects reduced motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/')
+
+  const artwork = page.locator('section[aria-labelledby="hero-heading"] > svg')
+  await expect(artwork).toBeVisible()
+  await expect(artwork.locator('animateMotion[dur="8s"]')).toHaveCount(1, { timeout: 15000 })
+  await expect(artwork.locator('animateMotion[dur="22s"]')).toHaveCount(1)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(artwork.locator('animateMotion')).toHaveCount(0)
+  await expect(artwork.getByText('A12', { exact: true }).first()).toBeVisible()
+  const cardFits = await artwork.locator('g[filter]').filter({ visible: true }).evaluate((card) => {
+    const bounds = card.getBoundingClientRect()
+    const artworkBounds = card.closest('svg')?.getBoundingClientRect()
+    return artworkBounds && bounds.left >= artworkBounds.left && bounds.right <= artworkBounds.right
+  })
+  expect(cardFits).toBe(true)
 })
 
 test('landing sample plays automatically and can be paused', async ({ page }) => {

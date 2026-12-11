@@ -7,6 +7,7 @@ import { CustomerTicketDetails } from '@/components/customer-ticket-details'
 import { CustomerTicketFeedback } from '@/components/customer-ticket-feedback'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
+import { TicketDocuments } from '@/components/ticket-documents'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
 import { automaticRefreshOptions } from '@/lib/automatic-refresh'
@@ -102,6 +103,7 @@ function CustomerTicketPage() {
               refreshing={ticketQuery.isFetching}
               ticket={ticket}
             />
+            <TicketDocuments ticketId={ticket.id} userId={user.id} />
             <CustomerTicketFeedback
               key={ticket.id}
               ticket={ticket}

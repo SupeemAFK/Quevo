@@ -7,7 +7,12 @@ import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
-import { customerQueueOptions, customerTicketOptions, joinQueue } from '@/lib/customer-queue'
+import {
+  customerQueueOptions,
+  customerTicketOptions,
+  type JoinQueueInput,
+  joinCustomerQueue,
+} from '@/lib/customer-queue'
 
 export const Route = createFileRoute('/customer')({
   beforeLoad: async () => {
@@ -28,12 +33,8 @@ function CustomerServicesPage() {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const joinMutation = useMutation({
-    mutationFn: (selection: {
-      branchId: string
-      serviceId: string
-      queueId?: string
-      requestAnswers?: Record<string, string>
-    }) => joinQueue({ data: selection }),
+    mutationFn: ({ files, ...selection }: JoinQueueInput & { files?: File[] }) =>
+      joinCustomerQueue(selection, files),
     onError: async () => {
       await queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
     },
@@ -100,13 +101,14 @@ function CustomerServicesPage() {
             error={joinMutation.error?.message ?? ''}
             activeTickets={queueQuery.data.activeTickets}
             joining={joinMutation.isPending}
-            onJoin={({ service, queueId, requestAnswers }) => {
+            onJoin={({ service, queueId, requestAnswers, files }) => {
               joinMutation.reset()
               joinMutation.mutate({
                 branchId: service.branchId,
                 serviceId: service.id,
                 queueId,
                 requestAnswers,
+                files,
               })
             }}
             services={queueQuery.data.services}

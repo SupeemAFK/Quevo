@@ -184,14 +184,16 @@ function ServiceFieldEditor({
               <select
                 className={control}
                 value={field.type}
-                onChange={(event) =>
-                  update(index, {
-                    type: event.target.value === 'short_text' ? 'short_text' : 'single_select',
-                  })
-                }
+                onChange={(event) => {
+                  const type = event.currentTarget.value
+                  if (type === 'single_select' || type === 'short_text' || type === 'long_text') {
+                    update(index, { type })
+                  }
+                }}
               >
                 <option value="single_select">Single choice</option>
                 <option value="short_text">Short text</option>
+                <option value="long_text">Long answer</option>
               </select>
             </label>
           </div>

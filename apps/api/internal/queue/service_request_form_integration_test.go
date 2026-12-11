@@ -24,6 +24,7 @@ func TestServiceRequestFormAnswersAndIsolation(t *testing.T) {
 	fields := []ServiceRequestFieldInput{
 		{Label: "Visit reason", Type: "single_select", Required: true, Options: []string{"Open", "Update"}},
 		{Label: "Short note", Type: "short_text"},
+		{Label: "Visit details", Type: "long_text"},
 	}
 	if _, err := repo.SaveServiceRequestForm(ctx, managerID, uuid.NewString(), serviceID, fields); !errors.Is(err, ErrManagerForbidden) {
 		t.Fatalf("cross-branch form write err = %v", err)
@@ -33,13 +34,17 @@ func TestServiceRequestFormAnswersAndIsolation(t *testing.T) {
 		t.Fatalf("unsupported form field err = %v", err)
 	}
 	form, err := repo.SaveServiceRequestForm(ctx, managerID, branchID, serviceID, fields)
-	if err != nil || len(form.Fields) != 2 {
+	if err != nil || len(form.Fields) != 3 {
 		t.Fatalf("saved form = %+v, err = %v", form, err)
 	}
-	reason, note := form.Fields[0].ID, form.Fields[1].ID
+	reason, note, details := form.Fields[0].ID, form.Fields[1].ID, form.Fields[2].ID
 	join := JoinQueueInput{BranchID: branchID, ServiceID: serviceID, CustomerID: database.DemoCustomerID}
 	for _, answers := range []map[string]string{
-		nil, {reason: "Unknown"}, {reason: "Open", note: strings.Repeat("é", 201)}, {reason: "Open", uuid.NewString(): "Other service"},
+		nil,
+		{reason: "Unknown"},
+		{reason: "Open", note: strings.Repeat("é", 201)},
+		{reason: "Open", details: strings.Repeat("é", 1001)},
+		{reason: "Open", uuid.NewString(): "Other service"},
 	} {
 		join.RequestAnswers = answers
 		if _, err := repo.JoinQueue(ctx, join); !errors.Is(err, ErrInvalidServiceAnswers) {
@@ -74,9 +79,10 @@ func TestServiceRequestFormAnswersAndIsolation(t *testing.T) {
 		}
 	}
 
-	join.RequestAnswers = map[string]string{reason: "Open", note: " A short note "}
+	longAnswer := strings.Repeat("é", 994) + "\nnotes"
+	join.RequestAnswers = map[string]string{reason: "Open", note: " A short note ", details: longAnswer}
 	waiting, err := repo.JoinQueue(ctx, join)
-	want := []ServiceRequestAnswer{{Label: "Visit reason", Value: "Open"}, {Label: "Short note", Value: "A short note"}}
+	want := []ServiceRequestAnswer{{Label: "Visit reason", Value: "Open"}, {Label: "Short note", Value: "A short note"}, {Label: "Visit details", Value: longAnswer}}
 	if err != nil || waiting.TicketNumber != "1" || !reflect.DeepEqual(waiting.RequestAnswers, want) {
 		t.Fatalf("joined ticket = %+v, err = %v", waiting, err)
 	}
@@ -113,4 +119,71 @@ func TestServiceRequestFormAnswersAndIsolation(t *testing.T) {
 	if _, err := repo.GetOperatorQueueByQueue(ctx, otherOperator, branchID, serviceID); !errors.Is(err, ErrQueueUnauthorized) {
 		t.Fatalf("unassigned operator queue err = %v", err)
 	}
+}
+
+func TestDemoBankCatalogUsesCurrentQueuesAndPreservesEdits(t *testing.T) {
+	ctx, db, _ := newSeededPostgresDB(t)
+	repo := NewRepository(db)
+
+	services, err := repo.ListAvailableServices(ctx, database.DemoBranchID)
+	if err != nil || len(services) != 1 || services[0].ID != database.DemoServiceID {
+		t.Fatalf("default demo services = %+v, err = %v", services, err)
+	}
+	if err := database.SeedDemoBankCatalog(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+
+	services, err = repo.ListAvailableServices(ctx, database.DemoBranchID)
+	if err != nil || len(services) != 6 {
+		t.Fatalf("banking demo services = %+v, err = %v", services, err)
+	}
+	want := map[string]bool{
+		"Account Opening": true, "Card Services": true, "Personal Loan Application": true,
+		"Account Maintenance": true, "Digital Banking Help": true,
+	}
+	var accountServiceID string
+	for _, service := range services {
+		if service.ID == database.DemoServiceID {
+			continue
+		}
+		if !want[service.Name] || len(service.Queues) != 1 || service.Queues[0].ID != service.ID ||
+			len(service.RequestFields) != 3 || service.RequestFields[2].Type != "long_text" {
+			t.Fatalf("unexpected demo service: %+v", service)
+		}
+		delete(want, service.Name)
+		inputs := make([]ServiceRequestFieldInput, 0, len(service.RequestFields))
+		for _, field := range service.RequestFields {
+			inputs = append(inputs, field.ServiceRequestFieldInput)
+		}
+		if _, err := prepareServiceRequestFields(inputs); err != nil {
+			t.Fatalf("invalid seeded fields for %s: %v", service.Name, err)
+		}
+		if _, err := repo.GetOperatorQueueByQueue(ctx, database.DemoOperatorID, service.BranchID, service.ID); err != nil {
+			t.Fatalf("demo operator cannot open %s: %v", service.Name, err)
+		}
+		if service.Name == "Account Opening" {
+			accountServiceID = service.ID
+		}
+	}
+	if len(want) != 0 || accountServiceID == "" {
+		t.Fatalf("missing services: %v", want)
+	}
+
+	if err := db.WithContext(ctx).Exec(`UPDATE services SET name = 'Branch account help',
+		service_request_fields = '[]'::jsonb WHERE id = ?`, accountServiceID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SeedDemoBankCatalog(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	services, err = repo.ListAvailableServices(ctx, database.DemoBranchID)
+	if err != nil || len(services) != 6 {
+		t.Fatalf("reseeded services = %+v, err = %v", services, err)
+	}
+	for _, service := range services {
+		if service.ID == accountServiceID && service.Name == "Branch account help" && len(service.RequestFields) == 0 {
+			return
+		}
+	}
+	t.Fatalf("reseed changed the edited service: %+v", services)
 }

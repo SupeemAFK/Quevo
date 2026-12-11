@@ -22,15 +22,16 @@ type OperatorTicketResponse struct {
 }
 
 type OperatorQueueResponse struct {
-	BranchID     string `json:"branchId" binding:"required"`
-	BranchName   string `json:"branchName" binding:"required"`
-	ServiceID    string `json:"serviceId" binding:"required"`
-	ServiceName  string `json:"serviceName" binding:"required"`
-	QueueID      string `json:"queueId" binding:"required"`
-	QueueName    string `json:"queueName" binding:"required"`
-	BusinessDate string `json:"businessDate" binding:"required"`
-	WaitingCount int64  `json:"waitingCount"`
-	AssignedOnly bool   `json:"assignedOnly"`
+	BranchID         string `json:"branchId" binding:"required"`
+	BranchName       string `json:"branchName" binding:"required"`
+	ServiceID        string `json:"serviceId" binding:"required"`
+	ServiceName      string `json:"serviceName" binding:"required"`
+	QueueID          string `json:"queueId" binding:"required"`
+	QueueName        string `json:"queueName" binding:"required"`
+	BusinessDate     string `json:"businessDate" binding:"required"`
+	WaitingCount     int64  `json:"waitingCount"`
+	AssignedOnly     bool   `json:"assignedOnly"`
+	HasCurrentTicket bool   `json:"hasCurrentTicket"`
 }
 
 type OperatorQueuesResponse struct {

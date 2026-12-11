@@ -8,6 +8,10 @@ A queue can temporarily pause new joins. Paused queues show the reason when one 
 
 Queue joining remains a typed server-function request to the existing API. The UI disables the action while the request is pending, redirects to the assigned ticket after success, and shows an API conflict if a second browser or concurrent request already created an active ticket. The active-ticket query is refreshed when the customer revisits the join page so terminal tickets are not treated as active indefinitely.
 
+The optional demo catalog requires supporting documents for Account Opening and Personal Loan Application. Customers can select up to five PDF, PNG, or JPG files of up to 10 MiB each and preview selected images before joining. The ticket, request answers, and files save together. If an upload fails, the customer stays on the form and can retry with their selections. Use synthetic documents in the demo catalog.
+
+Customers can preview or download their files from the ticket page. The assigned operator can view them while handling the ticket. Files are also available through the API to managers of the ticket's branch.
+
 ## Ticket status
 
 The ticket page gives the number and current status first, then displays the service, branch, and business date. It provides concise guidance for every backend state:
@@ -37,4 +41,5 @@ Customers can rate a completed visit once while its feedback window is open. The
 - Component tests cover one-service auto-selection, multiple-service choice, duplicate prevention, join errors, active-ticket recovery, all ticket-state guidance, cancellation confirmation and errors, manual refresh, and reduced-motion-safe status transitions.
 - Refresh tests cover the 10-second setting, pausing and resuming polling, preserving the last successful status after failure, and retrying manually.
 - The `customer-queue.spec.ts` Playwright flow covers joining, recovering an active ticket, manual refresh, cancellation and rejoin, and duplicate-request conflicts. It also checks that an open ticket page shows Called, In service, Completed, and No-show after operator actions without a manual refresh.
+- The `ticket-documents.spec.ts` Playwright flow covers the required-file check, rejection of invalid files, local previews, and private document access after ticket reload for both banking services.
 - The Playwright flow requires the repository's Docker-backed E2E setup; see the [development guide](development.md#end-to-end-tests).

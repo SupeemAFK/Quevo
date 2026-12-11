@@ -9,6 +9,7 @@ type JoinQueueInput struct {
 	QueueID        string
 	BusinessDate   time.Time
 	RequestAnswers map[string]string
+	documents      []ticketDocumentUpload
 }
 
 type CallNextInput struct {

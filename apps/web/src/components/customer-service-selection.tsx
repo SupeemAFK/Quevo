@@ -14,6 +14,7 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { SupportingDocumentPicker, validateSupportingDocuments } from './supporting-document-picker'
 import { TicketStatus, ticketStatusLabel } from './ticket-status'
 import { Button } from './ui/button'
 
@@ -24,6 +25,7 @@ type JoinSelection = {
   service: ServiceOption
   queueId?: string
   requestAnswers?: Record<string, string>
+  files?: File[]
 }
 
 type CustomerServiceSelectionProps = {
@@ -79,12 +81,13 @@ export function CustomerServiceSelection({
     const errors: Record<string, string> = {}
     for (const field of selectedService.requestFields ?? []) {
       const value = String(data.get(field.id) ?? '').trim()
+      const maxLength = field.type === 'long_text' ? 1000 : 200
       if (!value && field.required) {
         errors[field.id] = 'Answer this question to continue.'
       } else if (value && field.type === 'single_select' && !field.options?.includes(value)) {
         errors[field.id] = 'Choose an available option.'
-      } else if (Array.from(value).length > 200) {
-        errors[field.id] = 'Use 200 characters or fewer.'
+      } else if (Array.from(value).length > maxLength) {
+        errors[field.id] = `Use ${maxLength.toLocaleString('en-US')} characters or fewer.`
       } else if (value) {
         requestAnswers[field.id] = value
       }
@@ -96,11 +99,24 @@ export function CustomerServiceSelection({
       if (control instanceof HTMLElement) control.focus()
       return
     }
+    const files = data
+      .getAll('documents')
+      .filter((part): part is File => part instanceof File && !!part.name)
+    if (selectedService.documentGuidance) {
+      const documentError = validateSupportingDocuments(files)
+      if (documentError) {
+        setSelectionError(documentError)
+        const picker = form.elements.namedItem('documents')
+        if (picker instanceof HTMLElement) picker.focus()
+        return
+      }
+    }
     joinStartedRef.current = true
     onJoin({
       service: selectedService,
       queueId: selectedQueue.id,
       ...(Object.keys(requestAnswers).length ? { requestAnswers } : {}),
+      ...(files.length ? { files } : {}),
     })
   }
 
@@ -361,6 +377,8 @@ export function CustomerServiceSelection({
                           </option>
                         ))}
                       </select>
+                    ) : field.type === 'long_text' ? (
+                      <textarea {...props} className={`${props.className} py-2`} rows={4} />
                     ) : (
                       <input {...props} type="text" autoComplete="off" />
                     )}
@@ -377,6 +395,13 @@ export function CustomerServiceSelection({
                 )
               })}
             </fieldset>
+          ) : null}
+          {selectedService?.documentGuidance ? (
+            <SupportingDocumentPicker
+              key={selectedService.id}
+              guidance={selectedService.documentGuidance}
+              disabled={joining}
+            />
           ) : null}
           {joining ? <LoadingMessage>Joining queue…</LoadingMessage> : null}
           {selectionError ? <FeedbackMessage kind="error">{selectionError}</FeedbackMessage> : null}

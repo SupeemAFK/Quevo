@@ -170,6 +170,151 @@
   }
 }
 
+.ticket-reflective {
+  position: relative;
+  isolation: isolate;
+  transform: perspective(1100px) rotateX(var(--ticket-tilt-x, 0deg))
+    rotateY(var(--ticket-tilt-y, 0deg));
+  transform-style: preserve-3d;
+  transition:
+    transform 220ms ease-out,
+    border-color 180ms ease-out;
+}
+
+.queue-ticket {
+  --muted-foreground: #525252;
+  --border: #cdcdcd;
+  --status-success-foreground: #0f6c35;
+  --status-info-foreground: #1557c6;
+  --ticket-shine: rgb(255 255 255 / 94%);
+
+  overflow: visible;
+  border-color: var(--border);
+  background-color: var(--card);
+  background-image: linear-gradient(145deg, #fdfdfd, #f2f2f2 45%, #e5e5e5);
+  color: var(--foreground);
+  mask-image:
+    radial-gradient(circle at left, transparent 0.625rem, #000 0.6875rem),
+    radial-gradient(circle at right, transparent 0.625rem, #000 0.6875rem);
+  mask-composite: intersect;
+}
+
+.dark .queue-ticket {
+  --foreground: #f5f5f5;
+  --muted: #292a2b;
+  --muted-foreground: #b2b2b2;
+  --border: #414243;
+  --ticket-shine: rgb(255 255 255 / 12%);
+
+  --brand-green: #4ade80;
+  --status-success-foreground: #4ade80;
+  --status-warning-foreground: #f3c982;
+  --status-info-foreground: #84caff;
+  --status-danger-foreground: #fda29b;
+
+  background: #1c1d1e;
+  mask-image: none;
+  box-shadow:
+    0 18px 44px rgb(0 0 0 / 18%),
+    inset 0 1px 0 rgb(255 255 255 / 6%);
+}
+
+.queue-ticket-notch {
+  display: none;
+}
+
+.dark .queue-ticket-notch {
+  position: absolute;
+  display: block;
+  z-index: 30;
+  top: 50%;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 9999px;
+  background: var(--background);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.queue-ticket-notch-start {
+  left: -0.6875rem;
+}
+
+.queue-ticket-notch-end {
+  right: -0.6875rem;
+}
+
+.queue-ticket-perforation {
+  position: relative;
+  z-index: 20;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 82%, transparent);
+}
+
+.ticket-stub {
+  border-top: 1px dashed var(--border);
+}
+
+@media (min-width: 48rem) {
+  .ticket-stub {
+    border-top: 0;
+    border-left: 1px dashed var(--border);
+  }
+}
+
+.dark .ticket-reflective::before {
+  position: absolute;
+  z-index: -1;
+  inset: 5px -4px -6px 4px;
+  border: 1px solid var(--border);
+  border-radius: inherit;
+  content: "";
+  background: var(--muted);
+  transform: rotate(1deg);
+}
+
+.ticket-reflective::after {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  background: radial-gradient(
+    circle 235px at var(--ticket-shine-x, 50%) var(--ticket-shine-y, 50%),
+    var(--ticket-shine),
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+
+.queue-flow-dashes {
+  animation: queue-dash-travel 4s linear infinite;
+}
+
+@keyframes queue-dash-travel {
+  to {
+    stroke-dashoffset: -23;
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ticket-reflective:hover {
+    border-color: color-mix(in srgb, var(--foreground) 24%, var(--border));
+  }
+
+  .ticket-reflective:hover::after {
+    opacity: var(--ticket-reflection, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-reflective {
+    transform: none;
+    transition: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
