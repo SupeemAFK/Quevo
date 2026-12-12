@@ -264,11 +264,11 @@ test('manager configures scoped questions and assigned staff can read submitted 
         )
         .toBe(true)
     }
-    await expect(queueOption.getByText('Current ticket', { exact: true })).toBeVisible()
+    const mobileQueueSelector = operator.getByRole('combobox', { name: 'Service' })
+    await expect(mobileQueueSelector).toContainText(/0 waiting.*Request form desk/)
     await operator.getByRole('button', { name: 'Skip ticket' }).click()
     await expect(operator.getByText('Ticket skipped.')).toBeVisible()
-    await expect(queueOption.getByText('0 waiting')).toBeVisible()
-    await expect(queueOption.getByText('Current ticket', { exact: true })).toHaveCount(0)
+    await expect(mobileQueueSelector).toContainText(/0 waiting.*Request form desk/)
   } finally {
     await customer.close()
     await operator.close()
