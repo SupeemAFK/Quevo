@@ -309,7 +309,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await operator.getByRole('button', { name: 'Transfer ticket' }).click()
   const transferDialog = operator.getByRole('dialog', { name: 'Transfer ticket' })
   await expect(transferDialog).toBeVisible()
-  await chooseOption(page, transferDialog.getByLabel('Available operator'), 'Handoff Operator')
+  await chooseOption(operator, transferDialog.getByLabel('Available operator'), 'Handoff Operator')
   await transferDialog.getByRole('button', { name: 'Transfer ticket' }).click()
   await expect(operator.getByRole('status')).toHaveText('Ticket 5 transferred to Handoff Operator.')
   await expect(operator.getByTestId('operator-current-ticket')).toHaveCount(0)
