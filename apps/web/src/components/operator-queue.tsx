@@ -2,7 +2,6 @@ import {
   ArrowRightLeft,
   Check,
   CircleCheck,
-  Layers3,
   ListOrdered,
   MapPin,
   PhoneCall,
@@ -18,6 +17,7 @@ import { type ReactNode, useCallback, useRef } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceIcon } from './service-icon'
 import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
@@ -119,8 +119,8 @@ export function OperatorQueue({
                   Current ticket
                 </h2>
                 <p className="mt-1 flex items-center gap-2 truncate text-xl font-semibold tracking-tight">
-                  <Layers3
-                    aria-hidden="true"
+                  <ServiceIcon
+                    name={detail.queue.serviceName}
                     className="shrink-0 text-muted-foreground"
                     size={18}
                   />

@@ -1,17 +1,11 @@
-import {
-  CalendarDays,
-  Layers3,
-  MapPin,
-  RefreshCw,
-  Ticket as TicketIcon,
-  XCircle,
-} from 'lucide-react'
+import { CalendarDays, MapPin, RefreshCw, Ticket as TicketIcon, XCircle } from 'lucide-react'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { type PointerEvent, useEffect, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { CustomerCallAlert } from './customer-call-alert'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceIcon } from './service-icon'
 import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
@@ -150,7 +144,11 @@ export function CustomerTicketDetails({
                 </motion.p>
               </AnimatePresence>
               <p className="mt-4 flex items-center gap-2 text-sm font-medium">
-                <Layers3 aria-hidden="true" className="text-muted-foreground" size={15} />
+                <ServiceIcon
+                  name={ticket.serviceName}
+                  className="text-muted-foreground"
+                  size={15}
+                />
                 {ticket.serviceName}
               </p>
             </div>

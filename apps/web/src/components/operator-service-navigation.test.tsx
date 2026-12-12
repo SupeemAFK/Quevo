@@ -54,16 +54,16 @@ describe('OperatorServiceNavigation', () => {
 
     const mobileSelector = screen.getByRole('combobox', { name: 'Service' })
     expect(mobileSelector).toHaveClass('min-h-11')
+    await user.click(mobileSelector)
     expect(screen.getByRole('option', { name: /^1 waiting.*General Service/ })).toBeInTheDocument()
-    expect(
+    await user.click(
       screen.getByRole('option', { name: /^Current ticket · 0 waiting.*Passport Service/ }),
-    ).toBeInTheDocument()
-    await user.selectOptions(mobileSelector, 'branch-2:queue-2')
+    )
 
     expect(onSelect).toHaveBeenCalledWith(passportQueue)
   })
 
-  it('shows only existing work when the operator cannot call new tickets in a queue', () => {
+  it('shows only existing work when the operator cannot call new tickets in a queue', async () => {
     render(
       <OperatorServiceNavigation
         onSelect={vi.fn()}
@@ -75,6 +75,7 @@ describe('OperatorServiceNavigation', () => {
     expect(
       screen.getByRole('button', { name: /Passport Service.*Current ticket only/ }),
     ).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Service' }))
     expect(
       screen.getByRole('option', { name: /^Current ticket only.*Passport Service/ }),
     ).toBeInTheDocument()

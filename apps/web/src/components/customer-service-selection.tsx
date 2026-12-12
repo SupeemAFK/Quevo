@@ -14,9 +14,11 @@ import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import type { components } from '@/client/api/schema'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceIcon } from './service-icon'
 import { SupportingDocumentPicker, validateSupportingDocuments } from './supporting-document-picker'
 import { TicketStatus, ticketStatusLabel } from './ticket-status'
 import { Button } from './ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 type ServiceOption = components['schemas']['queue.ServiceResponse']
 type QueueOption = components['schemas']['queue.ServiceQueueResponse']
@@ -95,7 +97,7 @@ export function CustomerServiceSelection({
     setFieldErrors(errors)
     const firstInvalid = Object.keys(errors)[0]
     if (firstInvalid) {
-      const control = form.elements.namedItem(firstInvalid)
+      const control = document.getElementById(firstInvalid)
       if (control instanceof HTMLElement) control.focus()
       return
     }
@@ -209,7 +211,7 @@ export function CustomerServiceSelection({
                 Active service
               </legend>
               <p className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-                <Layers3 aria-hidden="true" size={19} />
+                <ServiceIcon name={singleService.name} size={19} />
                 {singleService.name}
               </p>
               <p className="mt-1 flex items-center gap-1.5 text-sm text-muted-foreground">
@@ -248,8 +250,8 @@ export function CustomerServiceSelection({
                       />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2 truncate font-semibold">
-                          <Layers3
-                            aria-hidden="true"
+                          <ServiceIcon
+                            name={service.name}
                             className="shrink-0 text-muted-foreground"
                             size={17}
                           />
@@ -369,14 +371,30 @@ export function CustomerServiceSelection({
                       {field.required ? ' (required)' : ' (optional)'}
                     </label>
                     {field.type === 'single_select' ? (
-                      <select {...props} defaultValue="">
-                        <option value="">Choose an option</option>
-                        {field.options?.map((option) => (
-                          <option value={option} key={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
+                      <Select
+                        defaultValue=""
+                        name={field.id}
+                        onValueChange={() =>
+                          setFieldErrors((current) => ({ ...current, [field.id]: '' }))
+                        }
+                      >
+                        <SelectTrigger
+                          aria-required={field.required}
+                          aria-invalid={!!error}
+                          aria-describedby={props['aria-describedby']}
+                          disabled={joining}
+                          id={field.id}
+                        >
+                          <SelectValue placeholder="Choose an option" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {field.options?.filter(Boolean).map((option) => (
+                            <SelectItem value={option} key={option}>
+                              {option}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     ) : field.type === 'long_text' ? (
                       <textarea {...props} className={`${props.className} py-2`} rows={4} />
                     ) : (

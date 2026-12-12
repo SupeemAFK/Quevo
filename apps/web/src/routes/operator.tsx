@@ -17,6 +17,13 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getCurrentUser } from '@/lib/auth'
 import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
@@ -410,23 +417,23 @@ function OperatorPage() {
                 <label className="text-sm font-medium" htmlFor="handoff-recipient">
                   Available operator
                 </label>
-                <select
-                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <Select
                   disabled={handoffCommand.isPending}
-                  id="handoff-recipient"
+                  onValueChange={setRecipientOperatorID}
                   required
                   value={recipientOperatorID}
-                  onChange={(event) => setRecipientOperatorID(event.target.value)}
                 >
-                  <option disabled value="">
-                    Select an operator
-                  </option>
-                  {handoffCandidates.data.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.displayName}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="handoff-recipient">
+                    <SelectValue placeholder="Select an operator" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {handoffCandidates.data.map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.displayName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {handoffCommand.error ? (

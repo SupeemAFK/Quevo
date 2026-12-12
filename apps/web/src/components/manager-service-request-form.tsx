@@ -4,6 +4,13 @@ import type { components } from '@/client/api/schema'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { Button } from '@/components/ui/button'
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
   getServiceRequestForm,
   type ManagedService,
   type ServiceRequestFieldInput,
@@ -55,23 +62,30 @@ export function ManagerServiceRequestForm({
       <summary className="cursor-pointer text-xl font-semibold">Service request forms</summary>
       {open && formId ? (
         <>
-          <label className="grid max-w-md gap-1.5 text-sm font-medium">
+          <label
+            className="grid max-w-md gap-1.5 text-sm font-medium"
+            htmlFor="request-form-service"
+          >
             Request form service
-            <select
-              className={control}
+            <Select
               disabled={save.isPending}
-              onChange={(event) => {
+              onValueChange={(value) => {
                 save.reset()
-                setServiceId(event.target.value)
+                setServiceId(value)
               }}
               value={formId}
             >
-              {services.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="request-form-service">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {services.map((service) => (
+                  <SelectItem key={service.id} value={service.id}>
+                    {service.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           {form.isPending ? <LoadingMessage>Loading request form…</LoadingMessage> : null}
           {form.isError ? (
@@ -179,22 +193,25 @@ function ServiceFieldEditor({
                 onChange={(event) => update(index, { label: event.target.value })}
               />
             </label>
-            <label className="grid gap-1.5 text-sm">
+            <label className="grid gap-1.5 text-sm" htmlFor={`request-form-type-${index}`}>
               Answer type
-              <select
-                className={control}
+              <Select
                 value={field.type}
-                onChange={(event) => {
-                  const type = event.currentTarget.value
+                onValueChange={(type) => {
                   if (type === 'single_select' || type === 'short_text' || type === 'long_text') {
                     update(index, { type })
                   }
                 }}
               >
-                <option value="single_select">Single choice</option>
-                <option value="short_text">Short text</option>
-                <option value="long_text">Long answer</option>
-              </select>
+                <SelectTrigger id={`request-form-type-${index}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="single_select">Single choice</SelectItem>
+                  <SelectItem value="short_text">Short text</SelectItem>
+                  <SelectItem value="long_text">Long answer</SelectItem>
+                </SelectContent>
+              </Select>
             </label>
           </div>
           {field.type === 'single_select' ? (

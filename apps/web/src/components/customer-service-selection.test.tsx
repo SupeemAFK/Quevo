@@ -49,6 +49,19 @@ const multiQueueService: Service = {
   ],
 }
 
+const serviceWithRequestForm: Service = {
+  ...generalService,
+  requestFields: [
+    {
+      id: 'account-type',
+      label: 'Account type',
+      required: true,
+      type: 'single_select',
+      options: ['Everyday account', 'Savings account'],
+    },
+  ],
+}
+
 const queuelessService: Service = {
   ...generalService,
   queues: [],
@@ -142,6 +155,35 @@ describe('CustomerServiceSelection', () => {
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
 
     expect(onJoin).toHaveBeenCalledWith({ service: multiQueueService, queueId: 'q3' })
+  })
+
+  it('uses the selected request-form option when joining a service', async () => {
+    const user = userEvent.setup()
+    const onJoin = vi.fn()
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={onJoin}
+        services={[serviceWithRequestForm]}
+      />,
+    )
+
+    const field = screen.getByRole('combobox', { name: 'Account type (required)' })
+    await user.click(screen.getByRole('button', { name: 'Join queue' }))
+    expect(screen.getByText('Answer this question to continue.')).toBeInTheDocument()
+    expect(field).toHaveFocus()
+
+    await user.click(field)
+    await user.click(screen.getByRole('option', { name: 'Savings account' }))
+    await user.click(screen.getByRole('button', { name: 'Join queue' }))
+
+    expect(onJoin).toHaveBeenCalledWith({
+      service: serviceWithRequestForm,
+      queueId: 'q1',
+      requestAnswers: { 'account-type': 'Savings account' },
+    })
   })
 
   it('explains that a service must be chosen before the join action is available', () => {
