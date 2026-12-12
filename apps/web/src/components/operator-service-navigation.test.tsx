@@ -26,6 +26,7 @@ const passportQueue: QueueOption = {
   queueName: 'Main queue',
   businessDate: '2026-11-22',
   waitingCount: 0,
+  hasCurrentTicket: true,
 }
 
 describe('OperatorServiceNavigation', () => {
@@ -42,20 +43,48 @@ describe('OperatorServiceNavigation', () => {
 
     const navigation = screen.getByRole('navigation', { name: 'Assigned queues' })
     expect(navigation).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /General Service.*Demo Branch/ })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    expect(screen.getByRole('button', { name: /Passport Service.*City Branch/ })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    )
+    expect(
+      screen.getByRole('button', { name: /General Service.*Demo Branch.*1 waiting/ }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(
+      screen.getByRole('button', {
+        name: /Passport Service.*City Branch.*0 waiting.*Current ticket/,
+      }),
+    ).toHaveAttribute('aria-pressed', 'false')
 
     const mobileSelector = screen.getByRole('combobox', { name: 'Service' })
     expect(mobileSelector).toHaveClass('min-h-11')
-    await user.selectOptions(mobileSelector, 'branch-2:queue-2')
+    await user.click(mobileSelector)
+    await user.keyboard('{ArrowDown}')
+    expect(
+      await screen.findByRole('option', { name: /^1 waiting.*General Service/ }),
+    ).toBeInTheDocument()
+    await user.click(
+      await screen.findByRole('option', { name: /^Current ticket · 0 waiting.*Passport Service/ }),
+    )
 
     expect(onSelect).toHaveBeenCalledWith(passportQueue)
+  })
+
+  it('shows only existing work when the operator cannot call new tickets in a queue', async () => {
+    const user = userEvent.setup()
+    render(
+      <OperatorServiceNavigation
+        onSelect={vi.fn()}
+        queues={[generalQueue, { ...passportQueue, assignedOnly: true, waitingCount: 5 }]}
+        selectedQueueKey="branch-1:queue-1"
+      />,
+    )
+
+    expect(
+      screen.getByRole('button', { name: /Passport Service.*Current ticket only/ }),
+    ).toBeInTheDocument()
+    await user.click(screen.getByRole('combobox', { name: 'Service' }))
+    await user.keyboard('{ArrowDown}')
+    expect(
+      await screen.findByRole('option', { name: /^Current ticket only.*Passport Service/ }),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/5 waiting/)).not.toBeInTheDocument()
   })
 
   it('omits service selection for a single assigned queue', () => {

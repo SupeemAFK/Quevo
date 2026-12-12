@@ -10,6 +10,7 @@ func TestLoadDotenvAndEnvironmentPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	t.Setenv("PORT", "9090")
+	t.Setenv("TICKET_DOCUMENTS_BUCKET", "quevo-uat-documents")
 	t.Setenv("DATABASE_URL", "")
 	if err := os.Unsetenv("DATABASE_URL"); err != nil {
 		t.Fatal(err)
@@ -22,7 +23,20 @@ func TestLoadDotenvAndEnvironmentPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Port != 9090 || cfg.DatabaseURL != "postgres://example/test" {
+	if cfg.Port != 9090 || cfg.DatabaseURL != "postgres://example/test" || cfg.TicketDocumentsBucket != "quevo-uat-documents" {
 		t.Fatal("configuration did not use .env values and environment precedence")
+	}
+}
+
+func TestValidBucketName(t *testing.T) {
+	for _, name := range []string{"quevo-uat-documents", "quevo-prod-documents"} {
+		if !validBucketName(name) {
+			t.Errorf("valid bucket name rejected: %q", name)
+		}
+	}
+	for _, name := range []string{"", "gs://quevo-uat-documents", "Quevo-Bucket", "-invalid", "invalid-", "a"} {
+		if validBucketName(name) {
+			t.Errorf("invalid bucket name accepted: %q", name)
+		}
 	}
 }

@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowRightLeft, Inbox, PanelsTopLeft, RefreshCw, X } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { OperatorQueue } from '@/components/operator-queue'
 import { OperatorServiceNavigation } from '@/components/operator-service-navigation'
 import { PageHeading } from '@/components/page-heading'
+import { TicketDocuments } from '@/components/ticket-documents'
+import { TicketHistory } from '@/components/ticket-history'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,7 +17,15 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getCurrentUser } from '@/lib/auth'
+import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
   callNext,
   handoffCandidatesOptions,
@@ -24,6 +34,9 @@ import {
   operatorQueuesOptions,
   updateOperatorTicket,
 } from '@/lib/operator-queue'
+import { applyOperatorQueueMutation } from '@/lib/operator-queue-state'
+import { usePageActivity } from '@/lib/use-page-activity'
+import { useQueueUpdates } from '@/lib/use-queue-updates'
 
 type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
@@ -44,18 +57,33 @@ export const Route = createFileRoute('/operator')({
 function OperatorPage() {
   const { user } = Route.useRouteContext()
   const queryClient = useQueryClient()
-  const queues = useQuery(operatorQueuesOptions(user.id))
+  const pageActive = usePageActivity()
+  const queues = useQuery({
+    ...operatorQueuesOptions(user.id),
+    ...automaticRefreshOptions(pageActive),
+  })
+  const queuePanelRef = useRef<HTMLDivElement>(null)
   const [selectedQueueID, setSelectedQueueID] = useState('')
   const [message, setMessage] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const [handoffTicketID, setHandoffTicketID] = useState('')
+  const [historyTicketID, setHistoryTicketID] = useState('')
   const [recipientOperatorID, setRecipientOperatorID] = useState('')
+  const refreshOperatorQueues = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: operatorQueuesOptions(user.id).queryKey })
+    void queryClient.invalidateQueries({ queryKey: ['operator', user.id, 'queue'] })
+  }, [queryClient, user.id])
+  useQueueUpdates(pageActive, refreshOperatorQueues)
   const selected =
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
+  const currentQueue = queues.data?.find((queue) => queue.hasCurrentTicket)
+  const currentQueueElsewhere =
+    selected && currentQueue && queueKey(currentQueue) !== queueKey(selected) ? currentQueue : null
   const multipleQueues = (queues.data?.length ?? 0) > 1
-  const queue = useQuery(
-    operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
-  )
+  const queue = useQuery({
+    ...operatorQueueOptions(user.id, selected?.branchId ?? '', selected?.queueId ?? ''),
+    ...automaticRefreshOptions(pageActive),
+  })
   const handoffCandidates = useQuery(handoffCandidatesOptions(user.id, handoffTicketID))
 
   async function refresh() {
@@ -71,17 +99,38 @@ function OperatorPage() {
     }
   }
 
+  function refreshInBackground() {
+    void queryClient.invalidateQueries({ queryKey: operatorQueuesOptions(user.id).queryKey })
+    void queryClient.invalidateQueries({ queryKey: ['operator', user.id, 'queue'] })
+  }
+
   const command = useMutation({
     mutationFn: async (action: Action) => {
       if (!selected) throw new Error('Choose a queue first.')
-      if (action === 'call-next')
-        return callNext({ data: { branchId: selected.branchId, queueId: selected.queueId } })
+      if (action === 'call-next') {
+        const ticket = await callNext({
+          data: { branchId: selected.branchId, queueId: selected.queueId },
+        })
+        return { selected, ticket }
+      }
       if (!queue.data?.current) throw new Error('Refresh the queue to see your current ticket.')
-      return updateOperatorTicket({ data: { action, ticketId: queue.data.current.id } })
+      const ticket = await updateOperatorTicket({
+        data: { action, ticketId: queue.data.current.id },
+      })
+      return { selected, ticket }
     },
     onMutate: () => setMessage(''),
-    onSuccess: async (ticket, action) => {
-      await refresh()
+    onSuccess: ({ selected: targetQueue, ticket }, action) => {
+      const detailKey = operatorQueueOptions(
+        user.id,
+        targetQueue.branchId,
+        targetQueue.queueId,
+      ).queryKey
+      queryClient.setQueryData(detailKey, (current) =>
+        applyOperatorQueueMutation(current, ticket, action),
+      )
+      refreshInBackground()
+      if (selected && queueKey(selected) !== queueKey(targetQueue)) return
       setMessage(
         action === 'call-next'
           ? ticket
@@ -96,8 +145,8 @@ function OperatorPage() {
                 : 'Ticket marked no-show.',
       )
     },
-    onError: async () => {
-      await refresh()
+    onError: () => {
+      refreshInBackground()
     },
   })
 
@@ -153,11 +202,19 @@ function OperatorPage() {
           </p>
         </header>
 
+        {queues.isRefetchError ? (
+          <FeedbackMessage kind="error">
+            Could not sync your assigned queues. Showing the last saved view; use Refresh to retry.
+          </FeedbackMessage>
+        ) : null}
+
         {queues.isPending ? (
           <LoadingMessage>Loading your queues…</LoadingMessage>
-        ) : queues.isError ? (
+        ) : queues.data === undefined ? (
           <div className="space-y-4">
-            <FeedbackMessage kind="error">{queues.error.message}</FeedbackMessage>
+            <FeedbackMessage kind="error">
+              {queues.error?.message ?? 'Could not load your queues. Please try again.'}
+            </FeedbackMessage>
             <Button
               className="min-h-11 px-4"
               disabled={queues.isFetching}
@@ -201,12 +258,14 @@ function OperatorPage() {
               />
             ) : null}
 
-            <div className="min-w-0">
+            <div className="min-w-0" ref={queuePanelRef} tabIndex={-1}>
               {queue.isPending ? (
                 <LoadingMessage>Loading queue…</LoadingMessage>
-              ) : queue.isError ? (
+              ) : queue.data === undefined ? (
                 <div className="space-y-4">
-                  <FeedbackMessage kind="error">{queue.error.message}</FeedbackMessage>
+                  <FeedbackMessage kind="error">
+                    {queue.error?.message ?? 'Could not load this queue. Please try again.'}
+                  </FeedbackMessage>
                   <Button
                     className="min-h-11 px-4"
                     disabled={queue.isFetching}
@@ -231,8 +290,54 @@ function OperatorPage() {
                   refreshing={refreshing}
                   pendingAction={command.isPending ? (command.variables ?? null) : null}
                   message={message}
+                  currentTicketElsewhere={
+                    currentQueueElsewhere
+                      ? {
+                          queueLabel: `${currentQueueElsewhere.serviceName} · ${currentQueueElsewhere.queueName} · ${currentQueueElsewhere.branchName}`,
+                          onOpen: () => {
+                            selectQueue(queueKey(currentQueueElsewhere))
+                            queuePanelRef.current?.focus()
+                          },
+                        }
+                      : undefined
+                  }
+                  ticketDocuments={
+                    queue.data.current ? (
+                      <TicketDocuments ticketId={queue.data.current.id} userId={user.id} />
+                    ) : null
+                  }
+                  ticketHistory={
+                    queue.data.current ? (
+                      <details
+                        key={queue.data.current.id}
+                        className="mt-4 space-y-3"
+                        onToggle={(event) =>
+                          setHistoryTicketID(
+                            event.currentTarget.open ? (queue.data?.current?.id ?? '') : '',
+                          )
+                        }
+                      >
+                        <summary className="cursor-pointer text-sm font-medium">
+                          Ticket status history
+                        </summary>
+                        {historyTicketID === queue.data.current.id ? (
+                          <TicketHistory
+                            key={historyTicketID}
+                            scope="operator"
+                            ticketId={historyTicketID}
+                            status={queue.data.current.status}
+                            userId={user.id}
+                          />
+                        ) : null}
+                      </details>
+                    ) : null
+                  }
                   error={
-                    command.error ? `${command.error.message} Refresh the queue and try again.` : ''
+                    command.error
+                      ? `${command.error.message} Refresh the queue and try again.`
+                      : queue.isRefetchError
+                        ? 'Could not sync the latest queue. Showing the last saved queue; use Refresh to retry.'
+                        : ''
                   }
                   onAction={(action) => command.mutate(action)}
                   onHandoff={() => {
@@ -318,23 +423,23 @@ function OperatorPage() {
                 <label className="text-sm font-medium" htmlFor="handoff-recipient">
                   Available operator
                 </label>
-                <select
-                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                <Select
                   disabled={handoffCommand.isPending}
-                  id="handoff-recipient"
+                  onValueChange={setRecipientOperatorID}
                   required
                   value={recipientOperatorID}
-                  onChange={(event) => setRecipientOperatorID(event.target.value)}
                 >
-                  <option disabled value="">
-                    Select an operator
-                  </option>
-                  {handoffCandidates.data.map((candidate) => (
-                    <option key={candidate.id} value={candidate.id}>
-                      {candidate.displayName}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger id="handoff-recipient">
+                    <SelectValue placeholder="Select an operator" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {handoffCandidates.data.map((candidate) => (
+                      <SelectItem key={candidate.id} value={candidate.id}>
+                        {candidate.displayName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               {handoffCommand.error ? (

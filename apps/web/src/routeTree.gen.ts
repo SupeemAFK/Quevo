@@ -14,8 +14,9 @@ import { Route as CustomerRouteImport } from './routes/customer'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as ManagerRouteImport } from './routes/manager'
 import { Route as OperatorRouteImport } from './routes/operator'
-import { Route as HahaHelloRouteImport } from './routes/haha/hello'
 import { Route as TicketsTicketIdRouteImport } from './routes/tickets.$ticketId'
+import { Route as ApiEventsQueueRouteImport } from './routes/api.events.queue'
+import { Route as ApiTicketsTicketIdDocumentsDocumentIdRouteImport } from './routes/api.tickets.$ticketId.documents.$documentId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -42,16 +43,22 @@ const OperatorRoute = OperatorRouteImport.update({
   path: '/operator',
   getParentRoute: () => rootRouteImport,
 } as any)
-const HahaHelloRoute = HahaHelloRouteImport.update({
-  id: '/haha/hello',
-  path: '/haha/hello',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TicketsTicketIdRoute = TicketsTicketIdRouteImport.update({
   id: '/tickets/$ticketId',
   path: '/tickets/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiEventsQueueRoute = ApiEventsQueueRouteImport.update({
+  id: '/api/events/queue',
+  path: '/api/events/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTicketsTicketIdDocumentsDocumentIdRoute =
+  ApiTicketsTicketIdDocumentsDocumentIdRouteImport.update({
+    id: '/api/tickets/$ticketId/documents/$documentId',
+    path: '/api/tickets/$ticketId/documents/$documentId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -59,8 +66,9 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
-  '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
+  '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -68,8 +76,9 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
-  '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
+  '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -78,8 +87,9 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
-  '/haha/hello': typeof HahaHelloRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
+  '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -89,8 +99,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/manager'
     | '/operator'
-    | '/haha/hello'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
+    | '/api/tickets/$ticketId/documents/$documentId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -98,8 +109,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/manager'
     | '/operator'
-    | '/haha/hello'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
+    | '/api/tickets/$ticketId/documents/$documentId'
   id:
     | '__root__'
     | '/'
@@ -107,8 +119,9 @@ export interface FileRouteTypes {
     | '/login'
     | '/manager'
     | '/operator'
-    | '/haha/hello'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
+    | '/api/tickets/$ticketId/documents/$documentId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -117,8 +130,9 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   ManagerRoute: typeof ManagerRoute
   OperatorRoute: typeof OperatorRoute
-  HahaHelloRoute: typeof HahaHelloRoute
   TicketsTicketIdRoute: typeof TicketsTicketIdRoute
+  ApiEventsQueueRoute: typeof ApiEventsQueueRoute
+  ApiTicketsTicketIdDocumentsDocumentIdRoute: typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -158,18 +172,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OperatorRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/haha/hello': {
-      id: '/haha/hello'
-      path: '/haha/hello'
-      fullPath: '/haha/hello'
-      preLoaderRoute: typeof HahaHelloRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/tickets/$ticketId': {
       id: '/tickets/$ticketId'
       path: '/tickets/$ticketId'
       fullPath: '/tickets/$ticketId'
       preLoaderRoute: typeof TicketsTicketIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/events/queue': {
+      id: '/api/events/queue'
+      path: '/api/events/queue'
+      fullPath: '/api/events/queue'
+      preLoaderRoute: typeof ApiEventsQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/tickets/$ticketId/documents/$documentId': {
+      id: '/api/tickets/$ticketId/documents/$documentId'
+      path: '/api/tickets/$ticketId/documents/$documentId'
+      fullPath: '/api/tickets/$ticketId/documents/$documentId'
+      preLoaderRoute: typeof ApiTicketsTicketIdDocumentsDocumentIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -181,8 +202,10 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   ManagerRoute: ManagerRoute,
   OperatorRoute: OperatorRoute,
-  HahaHelloRoute: HahaHelloRoute,
   TicketsTicketIdRoute: TicketsTicketIdRoute,
+  ApiEventsQueueRoute: ApiEventsQueueRoute,
+  ApiTicketsTicketIdDocumentsDocumentIdRoute:
+    ApiTicketsTicketIdDocumentsDocumentIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

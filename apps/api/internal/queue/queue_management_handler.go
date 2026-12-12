@@ -42,6 +42,9 @@ func registerQueueManagementRoutes(group *gin.RouterGroup, repository *Repositor
 	h := Handler{repository: repository}
 	group.POST("/branches/:branchID/services/:serviceID/queues", h.createQueue)
 	group.PATCH("/branches/:branchID/queues/:queueID", h.updateQueue)
+	group.PUT("/branches/:branchID/queues/:queueID/join-control", h.setQueueJoinControl)
+	group.GET("/branches/:branchID/operations", h.getBranchOperations)
+	group.PUT("/branches/:branchID/queues/:queueID/wait-threshold", h.setWaitThreshold)
 	group.POST("/branches/:branchID/counters", h.createCounter)
 	group.PATCH("/branches/:branchID/counters/:counterID", h.updateCounter)
 	group.PUT("/branches/:branchID/counters/:counterID/assignments", h.setCounterAssignments)

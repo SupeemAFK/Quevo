@@ -2,7 +2,6 @@ import {
   ArrowRightLeft,
   Check,
   CircleCheck,
-  Layers3,
   ListOrdered,
   MapPin,
   PhoneCall,
@@ -14,10 +13,12 @@ import {
   UserX,
 } from 'lucide-react'
 import { AnimatePresence, LayoutGroup, MotionConfig, motion } from 'motion/react'
-import { useCallback, useRef } from 'react'
+import { type ReactNode, useCallback, useRef } from 'react'
 import type { components } from '@/client/api/schema'
 import { usePrefersReducedMotion } from '@/lib/use-prefers-reduced-motion'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
+import { ServiceIcon } from './service-icon'
+import { ServiceRequestAnswers } from './service-request-answers'
 import { TicketStatus } from './ticket-status'
 import { Button } from './ui/button'
 
@@ -33,6 +34,9 @@ type Props = {
   error: string
   onAction: (action: Action) => void
   onRefresh: () => void
+  ticketHistory?: ReactNode
+  ticketDocuments?: ReactNode
+  currentTicketElsewhere?: { queueLabel: string; onOpen: () => void }
   onHandoff?: (source: HTMLButtonElement) => void
 }
 
@@ -46,6 +50,9 @@ export function OperatorQueue({
   onAction,
   onRefresh,
   onHandoff,
+  ticketHistory,
+  ticketDocuments,
+  currentTicketElsewhere,
 }: Props) {
   const { current, waiting } = detail
   const assignedOnly = detail.queue.assignedOnly === true
@@ -112,8 +119,8 @@ export function OperatorQueue({
                   Current ticket
                 </h2>
                 <p className="mt-1 flex items-center gap-2 truncate text-xl font-semibold tracking-tight">
-                  <Layers3
-                    aria-hidden="true"
+                  <ServiceIcon
+                    name={detail.queue.serviceName}
                     className="shrink-0 text-muted-foreground"
                     size={18}
                   />
@@ -161,7 +168,7 @@ export function OperatorQueue({
                 {current ? (
                   <motion.div
                     animate={{ opacity: 1 }}
-                    className="flex min-w-0 flex-col gap-6 sm:flex-row sm:items-end sm:justify-between"
+                    className="flex min-w-0 flex-col gap-6 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between"
                     exit={motionExit}
                     initial={motionInitial}
                     key={current.id}
@@ -192,7 +199,7 @@ export function OperatorQueue({
                         </div>
                       ) : null}
                     </div>
-                    <div className="flex shrink-0 flex-wrap gap-3">
+                    <div className="flex min-w-0 max-w-full flex-wrap gap-3">
                       {current.status === 'PENDING' ? (
                         <>
                           <Button
@@ -260,6 +267,23 @@ export function OperatorQueue({
                       ) : null}
                     </div>
                   </motion.div>
+                ) : currentTicketElsewhere ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="min-w-0">
+                      <p className="font-semibold">Your current ticket is in another queue</p>
+                      <p className="mt-1 break-words text-sm text-muted-foreground">
+                        {currentTicketElsewhere.queueLabel}
+                      </p>
+                    </div>
+                    <Button
+                      className="min-h-11"
+                      variant="outline"
+                      onClick={currentTicketElsewhere.onOpen}
+                    >
+                      Go to current ticket
+                      <ArrowRightLeft aria-hidden="true" />
+                    </Button>
+                  </div>
                 ) : !assignedOnly && waiting.length > 0 ? (
                   <motion.div
                     animate={{ opacity: 1 }}
@@ -351,6 +375,11 @@ export function OperatorQueue({
                 <FeedbackMessage kind="error">{error}</FeedbackMessage>
               </div>
             ) : null}
+            {current?.requestAnswers?.length ? (
+              <ServiceRequestAnswers answers={current.requestAnswers} />
+            ) : null}
+            {ticketDocuments}
+            {ticketHistory}
           </section>
 
           {!assignedOnly ? (

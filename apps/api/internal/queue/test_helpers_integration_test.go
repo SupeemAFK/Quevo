@@ -15,6 +15,11 @@ import (
 )
 
 func newTestPostgresDB(t *testing.T) (context.Context, *gorm.DB, *sql.DB) {
+	ctx, gormDB, db, _ := newTestPostgresDBWithURL(t)
+	return ctx, gormDB, db
+}
+
+func newTestPostgresDBWithURL(t *testing.T) (context.Context, *gorm.DB, *sql.DB, string) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
@@ -61,12 +66,17 @@ func newTestPostgresDB(t *testing.T) (context.Context, *gorm.DB, *sql.DB) {
 		t.Fatalf("ping PostgreSQL: %v", err)
 	}
 
-	return ctx, gormDB, db
+	return ctx, gormDB, db, databaseURL
 }
 
 func newSeededPostgresDB(t *testing.T) (context.Context, *gorm.DB, *sql.DB) {
+	ctx, gormDB, db, _ := newSeededPostgresDBWithURL(t)
+	return ctx, gormDB, db
+}
+
+func newSeededPostgresDBWithURL(t *testing.T) (context.Context, *gorm.DB, *sql.DB, string) {
 	t.Helper()
-	ctx, gormDB, db := newTestPostgresDB(t)
+	ctx, gormDB, db, databaseURL := newTestPostgresDBWithURL(t)
 	if err := database.Migrate(ctx, gormDB); err != nil {
 		t.Fatalf("migrate PostgreSQL schema: %v", err)
 	}
@@ -76,5 +86,5 @@ func newSeededPostgresDB(t *testing.T) (context.Context, *gorm.DB, *sql.DB) {
 	}, nil); err != nil {
 		t.Fatalf("seed PostgreSQL fixtures: %v", err)
 	}
-	return ctx, gormDB, db
+	return ctx, gormDB, db, databaseURL
 }

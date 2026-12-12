@@ -3,32 +3,63 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"example.com/quevo/apps/api/internal/platform/objectstorage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
 var (
-	ErrActiveTicket                = errors.New("customer already has an active ticket in this queue")
+	ErrActiveTicket                = errors.New("customer already has an active ticket")
 	ErrOperatorHasActiveTicket     = errors.New("operator already has an active ticket")
 	ErrQueueUnauthorized           = errors.New("user is not authorized for this queue action")
+	ErrQueuePaused                 = errors.New("queue is not accepting new tickets")
 	ErrServiceUnavailable          = errors.New("service is not available")
 	ErrTicketNotFound              = errors.New("customer ticket not found")
 	ErrHandoffRecipientUnavailable = errors.New("handoff recipient is unavailable")
+	ErrDocumentStorageUnavailable  = errors.New("ticket document storage is unavailable")
 )
 
-type Repository struct{ db *gorm.DB }
+type Settings struct {
+	WaitEstimateLookback time.Duration
+	FeedbackWindow       time.Duration
+}
 
-func NewRepository(db *gorm.DB) *Repository { return &Repository{db: db} }
+type Repository struct {
+	db            *gorm.DB
+	settings      Settings
+	documentStore objectstorage.Store
+}
+
+func NewRepository(db *gorm.DB, settings ...Settings) *Repository {
+	return NewRepositoryWithDocumentStore(db, nil, settings...)
+}
+
+func NewRepositoryWithDocumentStore(db *gorm.DB, documentStore objectstorage.Store, settings ...Settings) *Repository {
+	repository := &Repository{db: db, documentStore: documentStore}
+	if len(settings) != 0 {
+		repository.settings = settings[0]
+	}
+	if repository.settings.WaitEstimateLookback <= 0 {
+		repository.settings.WaitEstimateLookback = 7 * 24 * time.Hour
+	}
+	if repository.settings.FeedbackWindow <= 0 {
+		repository.settings.FeedbackWindow = 7 * 24 * time.Hour
+	}
+	return repository
+}
 
 func (r *Repository) ListAvailableServices(ctx context.Context, branchID string) ([]AvailableService, error) {
 	var services []AvailableService
 	query := r.db.WithContext(ctx).
 		Table("services AS s").
-		Select("s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name").
+		Select(`s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name, s.service_request_fields,
+			CASE WHEN s.join_documents_required THEN s.document_guidance ELSE '' END AS document_guidance`).
 		Joins("JOIN branches AS b ON b.id = s.branch_id").
 		Where("s.active = ? AND EXISTS (SELECT 1 FROM service_queues AS q WHERE q.service_id = s.id AND q.branch_id = s.branch_id AND q.active = ?)", true, true)
 	if branchID != "" {
@@ -44,13 +75,12 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 	// Customers can only join active queues on active services. The compatible
 	// main queue is listed first so the default choice stays predictable.
 	var queueRows []struct {
-		ServiceID string `gorm:"column:service_id"`
-		ID        string `gorm:"column:id"`
-		Name      string `gorm:"column:name"`
+		ServiceID string
+		ServiceQueue
 	}
 	queueQuery := r.db.WithContext(ctx).
 		Table("service_queues AS q").
-		Select("q.service_id::text AS service_id, q.id::text AS id, q.name").
+		Select(`q.service_id::text AS service_id, q.id::text AS id, q.name, `+queuePauseColumns).
 		Joins("JOIN services AS s ON s.id = q.service_id AND s.branch_id = q.branch_id").
 		Where("q.active = ? AND s.active = ?", true, true)
 	if branchID != "" {
@@ -61,7 +91,7 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 	}
 	queuesByService := make(map[string][]ServiceQueue, len(services))
 	for _, row := range queueRows {
-		queuesByService[row.ServiceID] = append(queuesByService[row.ServiceID], ServiceQueue{ID: row.ID, Name: row.Name})
+		queuesByService[row.ServiceID] = append(queuesByService[row.ServiceID], row.ServiceQueue)
 	}
 	for i := range services {
 		services[i].Queues = queuesByService[services[i].ID]
@@ -75,8 +105,135 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 // JoinQueue creates a waiting ticket and allocates its number in one transaction.
 // If BusinessDate is zero, the repository calculates it using the branch timezone.
 func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticket, error) {
+	if len(input.documents) == 0 {
+		ticket, err, _ := r.joinQueue(ctx, input, uuid.NewString(), nil)
+		return ticket, err
+	}
+	if r.documentStore == nil {
+		return Ticket{}, ErrDocumentStorageUnavailable
+	}
+
+	ticketID := uuid.NewString()
+	prepared := make([]preparedTicketDocument, 0, len(input.documents))
+	for _, document := range input.documents {
+		documentID := uuid.NewString()
+		prepared = append(prepared, preparedTicketDocument{
+			id: documentID, fileName: document.fileName, mediaType: document.mediaType,
+			objectKey: "ticket-documents/" + ticketID + "/" + documentID,
+		})
+	}
+	uploaded, err := r.putTicketDocuments(ctx, input.documents, prepared)
+	if err != nil {
+		if cleanupErr := r.deleteTicketDocuments(ctx, uploaded); cleanupErr != nil {
+			return Ticket{}, errors.Join(err, fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+		}
+		return Ticket{}, err
+	}
+	ticket, err, commitOutcomeUncertain := r.joinQueue(ctx, input, ticketID, prepared)
+	if err != nil {
+		if commitOutcomeUncertain {
+			reconcileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			ticketExists, documentsLinked, reconcileErr := r.reconcileTicketCommit(reconcileCtx, ticketID, prepared)
+			cancel()
+			if reconcileErr == nil && ticketExists && documentsLinked {
+				return ticket, nil
+			}
+			if reconcileErr != nil || ticketExists || !isDefinitivePostgresCommitFailure(err) {
+				return Ticket{}, errors.Join(err, fmt.Errorf("ticket commit outcome is uncertain; uploaded documents were preserved"), reconcileErr)
+			}
+		}
+		if cleanupErr := r.deleteTicketDocuments(ctx, uploaded); cleanupErr != nil {
+			return Ticket{}, errors.Join(err, fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+		}
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
+type preparedTicketDocument struct {
+	id, fileName, mediaType, objectKey, sha256 string
+	byteSize, generation                       int64
+}
+
+func (r *Repository) putTicketDocuments(ctx context.Context, uploads []ticketDocumentUpload, prepared []preparedTicketDocument) ([]preparedTicketDocument, error) {
+	uploaded := make([]preparedTicketDocument, 0, len(prepared))
+	for i, document := range uploads {
+		reader, err := document.openContent()
+		if err != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("open ticket document: %w", err))
+		}
+		metadata, putErr := r.documentStore.Put(ctx, prepared[i].objectKey, document.mediaType, reader)
+		closeErr := reader.Close()
+		if putErr != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("store ticket document: %w", putErr))
+		}
+		prepared[i].byteSize = metadata.Size
+		prepared[i].sha256 = metadata.SHA256
+		prepared[i].generation = metadata.Generation
+		uploaded = append(uploaded, prepared[i])
+		if closeErr != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("close ticket document: %w", closeErr))
+		}
+	}
+	return uploaded, nil
+}
+
+func (r *Repository) deleteTicketDocuments(ctx context.Context, documents []preparedTicketDocument) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	var cleanupErrors []error
+	for _, document := range documents {
+		if err := r.documentStore.Delete(cleanupCtx, document.objectKey, document.generation); err != nil {
+			cleanupErrors = append(cleanupErrors, err)
+		}
+	}
+	return errors.Join(cleanupErrors...)
+}
+
+func isDefinitivePostgresCommitFailure(err error) bool {
+	var stateError interface{ SQLState() string }
+	if !errors.As(err, &stateError) {
+		return false
+	}
+	state := stateError.SQLState()
+	return state != "" && !strings.HasPrefix(state, "08") && state != "40003" && state != "08007"
+}
+
+func (r *Repository) reconcileTicketCommit(ctx context.Context, ticketID string, documents []preparedTicketDocument) (ticketExists, documentsLinked bool, err error) {
+	if err := r.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM tickets WHERE id = ?)", ticketID).Row().Scan(&ticketExists); err != nil {
+		return false, false, fmt.Errorf("check ticket after ambiguous commit: %w", err)
+	}
+	if !ticketExists {
+		return false, false, nil
+	}
+	for _, document := range documents {
+		var linked bool
+		if err := r.db.WithContext(ctx).Raw(`SELECT EXISTS (
+			SELECT 1 FROM ticket_documents WHERE id = ? AND ticket_id = ? AND storage_object_key = ?
+		)`, document.id, ticketID, document.objectKey).Row().Scan(&linked); err != nil {
+			return true, false, fmt.Errorf("check ticket document after ambiguous commit: %w", err)
+		}
+		if !linked {
+			return true, false, nil
+		}
+	}
+	return true, true, nil
+}
+
+func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticketID string, documents []preparedTicketDocument) (Ticket, error, bool) {
 	var ticket Ticket
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	tx := r.db.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return Ticket{}, fmt.Errorf("begin ticket transaction: %w", tx.Error), false
+	}
+	err := func() error {
+		// Serialize joins by customer, independent of branch, service, or queue.
+		// The queue-sequence lock below only serializes ticket numbers and cannot
+		// protect a customer joining two different queues concurrently.
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended('quevo:active-ticket:' || ?::text, 0))`, input.CustomerID).Error; err != nil {
+			return fmt.Errorf("lock customer active-ticket limit: %w", err)
+		}
+
 		// Resolve the target queue. An empty QueueID selects the service's
 		// compatible main queue (whose ID equals the service ID).
 		requestedQueueID := input.QueueID
@@ -84,16 +241,18 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 			requestedQueueID = input.ServiceID
 		}
 		var role, branchName, serviceName, queueName string
-		var serviceActive, queueActive bool
+		var serviceActive, queueActive, paused bool
 		var branchID, serviceID string
 		var branchBusinessDate time.Time
+		var rawFields []byte
+		var documentsRequired bool
 		err := tx.Raw(`SELECT q.branch_id::text, u.role, s.active, q.active, b.name, s.name, q.service_id::text, q.name,
-			(now() AT TIME ZONE b.timezone)::date
+			(now() AT TIME ZONE b.timezone)::date, s.service_request_fields, s.join_documents_required, `+queuePausedSQL+`
 			FROM service_queues q
 			JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 			JOIN branches b ON b.id = q.branch_id CROSS JOIN users u
-			WHERE q.id = ? AND q.branch_id = ? AND u.id = ?`, requestedQueueID, input.BranchID, input.CustomerID).
-			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate)
+			WHERE q.id = ? AND q.branch_id = ? AND u.id = ? FOR SHARE OF s, q`, requestedQueueID, input.BranchID, input.CustomerID).
+			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate, &rawFields, &documentsRequired, &paused)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrServiceUnavailable
 		}
@@ -109,54 +268,91 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		if input.ServiceID != "" && serviceID != input.ServiceID {
 			return ErrServiceUnavailable
 		}
+		if paused {
+			return ErrQueuePaused
+		}
+		if documentsRequired && len(input.documents) == 0 {
+			return errDocumentsRequired
+		}
+		if !documentsRequired && len(input.documents) > 0 {
+			return errDocumentsDisabled
+		}
+		var fields []ServiceRequestField
+		if err := json.Unmarshal(rawFields, &fields); err != nil {
+			return fmt.Errorf("decode service request form: %w", err)
+		}
+		ticket.RequestAnswers, err = validateServiceRequestAnswers(fields, input.RequestAnswers)
+		if err != nil {
+			return err
+		}
+		rawAnswers, err := json.Marshal(ticket.RequestAnswers)
+		if err != nil {
+			return err
+		}
 		dateValue := input.BusinessDate
 		if dateValue.IsZero() {
 			dateValue = branchBusinessDate
 		}
 		date := dateValue.Format("2006-01-02")
-		last, err := lockSequence(tx, branchID, serviceID, requestedQueueID, date)
-		if err != nil {
-			return err
-		}
 		var exists bool
-		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM tickets WHERE customer_id = ? AND branch_id = ?
-			AND queue_id = ? AND business_date = ? AND status IN ('WAITING', 'PENDING', 'OPERATING'))`,
-			input.CustomerID, branchID, requestedQueueID, date).Row().Scan(&exists)
+		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM tickets WHERE customer_id = ?
+			AND status IN ('WAITING', 'PENDING', 'OPERATING'))`, input.CustomerID).Row().Scan(&exists)
 		if err != nil {
-			return fmt.Errorf("check duplicate active ticket: %w", err)
+			return fmt.Errorf("check customer active ticket: %w", err)
 		}
 		if exists {
 			return ErrActiveTicket
+		}
+		last, err := lockSequence(tx, branchID, serviceID, requestedQueueID, date)
+		if err != nil {
+			return err
 		}
 		next := last + 1
 		if err := tx.Exec(`UPDATE queue_sequences SET last_issued = ?
 			WHERE branch_id = ? AND queue_id = ? AND business_date = ?`, next, branchID, requestedQueueID, date).Error; err != nil {
 			return fmt.Errorf("advance queue sequence: %w", err)
 		}
-		err = tx.Raw(`INSERT INTO tickets (id, branch_id, service_id, queue_id, business_date, ticket_number, customer_id, status)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING')
+		err = tx.Raw(`INSERT INTO tickets (id, branch_id, service_id, queue_id, business_date, ticket_number, customer_id, status, service_request_answers)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING', ?::jsonb)
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
 			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`,
-			uuid.NewString(), branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID).Row().Scan(
+			ticketID, branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
 			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
 		if err != nil {
 			return fmt.Errorf("create waiting ticket: %w", err)
+		}
+		if err := writeTicketEvent(tx, ticket.ID, "", "WAITING", input.CustomerID); err != nil {
+			return err
+		}
+		for _, document := range documents {
+			if err := tx.Exec(`INSERT INTO ticket_documents
+				(id, ticket_id, uploaded_by, file_name, media_type, byte_size, sha256, storage_object_key)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, document.id, ticket.ID, input.CustomerID,
+				document.fileName, document.mediaType, document.byteSize, document.sha256, document.objectKey).Error; err != nil {
+				return fmt.Errorf("save ticket document: %w", err)
+			}
 		}
 		ticket.BranchName = branchName
 		ticket.ServiceName = serviceName
 		ticket.QueueID = requestedQueueID
 		ticket.QueueName = queueName
 		return nil
-	})
+	}()
 	if err != nil {
-		return Ticket{}, err
+		if rollbackErr := tx.Rollback().Error; rollbackErr != nil {
+			err = errors.Join(err, fmt.Errorf("rollback ticket transaction: %w", rollbackErr))
+		}
+		return Ticket{}, err, false
 	}
-	return ticket, nil
+	if err := tx.Commit().Error; err != nil {
+		return ticket, fmt.Errorf("commit ticket transaction: %w", err), true
+	}
+	return ticket, nil, false
 }
 
 func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {
-	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID)
+	ticket, err := findCustomerTicket(r.db.WithContext(ctx), customerID, ticketID, r.settings)
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return Ticket{}, ErrTicketNotFound
 	}
@@ -192,7 +388,10 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 		if result.RowsAffected != 1 {
 			return ErrInvalidTransition
 		}
-		ticket, err = findCustomerTicket(tx, customerID, ticketID)
+		if err := writeTicketEvent(tx, ticketID, status, "CANCELLED", customerID); err != nil {
+			return err
+		}
+		ticket, err = findCustomerTicket(tx, customerID, ticketID, Settings{})
 		if err != nil {
 			return fmt.Errorf("read cancelled ticket: %w", err)
 		}
@@ -204,17 +403,25 @@ func (r *Repository) CancelCustomerTicket(ctx context.Context, customerID, ticke
 	return ticket, nil
 }
 
-func findCustomerTicket(db *gorm.DB, customerID, ticketID string) (Ticket, error) {
+func findCustomerTicket(db *gorm.DB, customerID, ticketID string, settings Settings) (Ticket, error) {
 	var ticket Ticket
-	err := db.
-		Table("tickets AS t").
-		Select(`t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
+	columns := `t.id::text AS id, t.branch_id::text AS branch_id, b.name AS branch_name,
 			t.service_id::text AS service_id, s.name AS service_name,
 			t.queue_id::text AS queue_id, COALESCE(q.name, 'Main queue') AS queue_name, t.business_date,
 			t.ticket_number, t.customer_id::text AS customer_id,
 			t.assigned_operator_id::text AS assigned_operator_id, t.status, t.joined_at,
-			t.called_at, t.cancelled_at`).
-		Joins("JOIN branches AS b ON b.id = t.branch_id").
+			t.called_at, t.cancelled_at, t.service_request_answers`
+	query := db.Table("tickets AS t").Joins("JOIN branches AS b ON b.id = t.branch_id")
+	if settings.WaitEstimateLookback > 0 {
+		columns += ", progress.position AS queue_position, progress.estimated_minutes AS estimated_wait_minutes, progress.current_business_date AS queue_current_business_date"
+		query = query.Joins(waitingProgressSQL, settings.WaitEstimateLookback.Seconds())
+	}
+	var columnArgs []any
+	if settings.FeedbackWindow > 0 {
+		columns += ", " + feedbackStateSQL + " AS feedback_state"
+		columnArgs = append(columnArgs, settings.FeedbackWindow.Seconds())
+	}
+	err := query.Select(columns, columnArgs...).
 		Joins("JOIN services AS s ON s.id = t.service_id").
 		Joins("LEFT JOIN service_queues AS q ON q.id = t.queue_id").
 		Where("t.id = ? AND t.customer_id = ?", ticketID, customerID).
@@ -302,14 +509,21 @@ func (r *Repository) CallNext(ctx context.Context, input CallNextInput) (Ticket,
 		if err != nil {
 			return fmt.Errorf("select oldest waiting ticket: %w", err)
 		}
+		var rawAnswers []byte
 		err = tx.Raw(`UPDATE tickets SET status = 'PENDING', assigned_operator_id = ?, called_at = now()
 			WHERE id = ? AND status = 'WAITING'
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
-			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`, input.OperatorID, ticketID).Row().Scan(
+			customer_id::text, assigned_operator_id::text, status, joined_at, called_at, service_request_answers`, input.OperatorID, ticketID).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
-			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
+			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt, &rawAnswers)
 		if err != nil {
 			return fmt.Errorf("assign next ticket: %w", err)
+		}
+		if err := json.Unmarshal(rawAnswers, &ticket.RequestAnswers); err != nil {
+			return fmt.Errorf("decode called ticket request answers: %w", err)
+		}
+		if err := writeTicketEvent(tx, ticket.ID, "WAITING", "PENDING", input.OperatorID); err != nil {
+			return err
 		}
 		ticket.QueueID = queueID
 		ticket.QueueName = queueName

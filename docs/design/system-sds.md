@@ -386,7 +386,7 @@ This ER diagram is conceptual. Exact PostgreSQL types, email format, indexes, an
 | One queue-number counter per branch/service/business date. | Primary or unique key across branch_id, service_id, business_date. |
 | Ticket number is unique in its agreed branch/service/date scope. | Unique constraint across branch_id, service_id, business_date, ticket_number. |
 | Only reviewed ticket states persist. | CHECK constraint for WAITING, PENDING, OPERATING, COMPLETED, SKIPPED, CANCELLED. Add NO_SHOW only in a reviewed migration after its policy is approved. |
-| A customer has at most one active ticket in a queue. | Partial unique index across customer_id, branch_id, service_id, business_date for active statuses. |
+| A customer has at most one active ticket across Quevo. | Every join takes the customer's PostgreSQL transaction advisory lock and checks for an active ticket across all branches, services, queues, and dates before allocating a queue number. |
 | An operator has at most one active assigned ticket. | Partial unique index on assigned_operator_id for PENDING and OPERATING tickets. |
 | Queue reads are efficient and FIFO. | Index on branch_id, service_id, business_date, status, joined_at, id. |
 | Session token cannot map to multiple sessions. | Unique token_hash; expiry and revocation are checked by the API. |
@@ -398,14 +398,15 @@ A state/timestamp check should require called_at for PENDING and later states, s
 ### 10.2 Queue join transaction
 
 1. Begin a PostgreSQL transaction.
-2. Confirm the branch service exists and is available to customers.
-3. Ensure the QueueSequence row exists for the branch/service/business-date key, then lock it with SELECT FOR UPDATE.
-4. Check for an existing active ticket for this customer and queue.
-5. Increment last_issued while holding the row lock and format the next ticket number using the agreed policy.
-6. Insert a WAITING ticket with customer, service, branch, number, and joined_at.
-7. Commit. If any step fails, roll back both the counter increment and ticket insert.
+2. Acquire a transaction-scoped advisory lock keyed by customer ID. All join requests for that customer serialize across branches, services, and queues.
+3. Confirm the branch service exists and is available to customers.
+4. Check for an existing WAITING, PENDING, or OPERATING ticket for this customer across all branches, services, queues, and business dates.
+5. Ensure the QueueSequence row exists for the selected branch/queue/business-date key, then lock it with SELECT FOR UPDATE.
+6. Increment last_issued while holding the row lock and format the next ticket number using the agreed policy.
+7. Insert a WAITING ticket with customer, service, branch, number, and joined_at.
+8. Commit. If any step fails, roll back both the counter increment and ticket insert.
 
-The partial unique active-ticket index is the final concurrency guard if two joins race. Map its conflict to the documented conflict response without exposing database details.
+The customer-scoped advisory lock is the concurrency guard if joins to different queues race. The active-ticket check runs after acquiring this lock and before locking or advancing a queue sequence, so a rejected join does not consume a number. Return the documented conflict response without exposing database details.
 
 ### 10.3 Call-next transaction
 

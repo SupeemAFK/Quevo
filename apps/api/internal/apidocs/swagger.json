@@ -119,6 +119,41 @@
                 ],
                 "type": "object"
             },
+            "queue.BranchOperations": {
+                "properties": {
+                    "alertCount": {
+                        "type": "integer"
+                    },
+                    "assignedOperators": {
+                        "type": "integer"
+                    },
+                    "businessDate": {
+                        "type": "string"
+                    },
+                    "enabledCounters": {
+                        "type": "integer"
+                    },
+                    "queues": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.QueueOperations"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "timezone": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "alertCount",
+                    "assignedOperators",
+                    "businessDate",
+                    "enabledCounters",
+                    "queues",
+                    "timezone"
+                ],
+                "type": "object"
+            },
             "queue.CreateManagedServiceRequest": {
                 "properties": {
                     "name": {
@@ -176,11 +211,62 @@
                 ],
                 "type": "object"
             },
+            "queue.HistoryTicket": {
+                "properties": {
+                    "businessDate": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "queueName": {
+                        "type": "string"
+                    },
+                    "serviceName": {
+                        "type": "string"
+                    },
+                    "ticketNumber": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "businessDate",
+                    "id",
+                    "queueName",
+                    "serviceName",
+                    "ticketNumber"
+                ],
+                "type": "object"
+            },
+            "queue.HistoryTicketsPage": {
+                "properties": {
+                    "hasMore": {
+                        "type": "boolean"
+                    },
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.HistoryTicket"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
             "queue.JoinQueueRequest": {
                 "properties": {
                     "queueId": {
                         "example": "10000000-0000-4000-8000-000000000002",
                         "type": "string"
+                    },
+                    "requestAnswers": {
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "type": "object"
                     }
                 },
                 "type": "object"
@@ -191,6 +277,9 @@
                         "type": "string"
                     },
                     "name": {
+                        "type": "string"
+                    },
+                    "timezone": {
                         "type": "string"
                     }
                 },
@@ -347,6 +436,15 @@
                         "type": "array",
                         "uniqueItems": false
                     },
+                    "pauseReason": {
+                        "type": "string"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "resumeAt": {
+                        "type": "string"
+                    },
                     "serviceId": {
                         "type": "string"
                     }
@@ -449,6 +547,9 @@
                     "businessDate": {
                         "type": "string"
                     },
+                    "hasCurrentTicket": {
+                        "type": "boolean"
+                    },
                     "queueId": {
                         "type": "string"
                     },
@@ -508,6 +609,13 @@
                     "queueName": {
                         "type": "string"
                     },
+                    "requestAnswers": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestAnswer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
                     "status": {
                         "type": "string"
                     },
@@ -531,7 +639,7 @@
                         "type": "string"
                     },
                     "message": {
-                        "example": "You already have an active ticket for this service today",
+                        "example": "You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service.",
                         "type": "string"
                     },
                     "requestId": {
@@ -546,6 +654,128 @@
                 ],
                 "type": "object"
             },
+            "queue.QueueOperations": {
+                "properties": {
+                    "active": {
+                        "type": "boolean"
+                    },
+                    "called": {
+                        "type": "integer"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "inService": {
+                        "type": "integer"
+                    },
+                    "longestWaitSeconds": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "noShow": {
+                        "type": "integer"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "serviceName": {
+                        "type": "string"
+                    },
+                    "waitAlert": {
+                        "type": "boolean"
+                    },
+                    "waitThresholdMinutes": {
+                        "type": "integer"
+                    },
+                    "waiting": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "active",
+                    "called",
+                    "cancelled",
+                    "completed",
+                    "id",
+                    "inService",
+                    "longestWaitSeconds",
+                    "name",
+                    "noShow",
+                    "paused",
+                    "serviceName",
+                    "waitAlert",
+                    "waitThresholdMinutes",
+                    "waiting"
+                ],
+                "type": "object"
+            },
+            "queue.QueueProgress": {
+                "properties": {
+                    "currentBusinessDate": {
+                        "type": "boolean"
+                    },
+                    "estimateAvailable": {
+                        "type": "boolean"
+                    },
+                    "estimatedWaitMinutes": {
+                        "type": "integer"
+                    },
+                    "position": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "currentBusinessDate",
+                    "estimateAvailable",
+                    "position"
+                ],
+                "type": "object"
+            },
+            "queue.SaveServiceRequestForm": {
+                "properties": {
+                    "fields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestFieldInput"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "fields"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceFeedback": {
+                "properties": {
+                    "averageRating": {
+                        "type": "number"
+                    },
+                    "recentComments": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "responseCount": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "recentComments",
+                    "responseCount"
+                ],
+                "type": "object"
+            },
             "queue.ServiceQueueResponse": {
                 "properties": {
                     "id": {
@@ -555,11 +785,117 @@
                     "name": {
                         "example": "Main queue",
                         "type": "string"
+                    },
+                    "pauseReason": {
+                        "type": "string"
+                    },
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "resumeAt": {
+                        "type": "string"
                     }
                 },
                 "required": [
                     "id",
                     "name"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestAnswer": {
+                "properties": {
+                    "label": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "label",
+                    "value"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestField": {
+                "properties": {
+                    "id": {
+                        "format": "uuid",
+                        "type": "string"
+                    },
+                    "label": {
+                        "maxLength": 80,
+                        "type": "string"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "required": {
+                        "type": "boolean"
+                    },
+                    "type": {
+                        "enum": [
+                            "single_select",
+                            "short_text",
+                            "long_text"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "label",
+                    "type"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestFieldInput": {
+                "properties": {
+                    "label": {
+                        "maxLength": 80,
+                        "type": "string"
+                    },
+                    "options": {
+                        "items": {
+                            "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "required": {
+                        "type": "boolean"
+                    },
+                    "type": {
+                        "enum": [
+                            "single_select",
+                            "short_text",
+                            "long_text"
+                        ],
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "label",
+                    "type"
+                ],
+                "type": "object"
+            },
+            "queue.ServiceRequestForm": {
+                "properties": {
+                    "fields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestField"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "fields"
                 ],
                 "type": "object"
             },
@@ -571,6 +907,9 @@
                     },
                     "branchName": {
                         "example": "Quevo Demo Branch",
+                        "type": "string"
+                    },
+                    "documentGuidance": {
                         "type": "string"
                     },
                     "id": {
@@ -587,6 +926,13 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    },
+                    "requestFields": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestField"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     }
                 },
                 "required": [
@@ -598,6 +944,35 @@
                 ],
                 "type": "object"
             },
+            "queue.ServiceSummary": {
+                "properties": {
+                    "averageServiceSeconds": {
+                        "type": "number"
+                    },
+                    "averageWaitSeconds": {
+                        "type": "number"
+                    },
+                    "cancelled": {
+                        "type": "integer"
+                    },
+                    "completed": {
+                        "type": "integer"
+                    },
+                    "noShow": {
+                        "type": "integer"
+                    },
+                    "skipped": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "cancelled",
+                    "completed",
+                    "noShow",
+                    "skipped"
+                ],
+                "type": "object"
+            },
             "queue.ServicesResponse": {
                 "properties": {
                     "items": {
@@ -606,6 +981,83 @@
                         },
                         "type": "array",
                         "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "queue.TicketDocument": {
+                "properties": {
+                    "fileName": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "mediaType": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "fileName",
+                    "id",
+                    "mediaType"
+                ],
+                "type": "object"
+            },
+            "queue.TicketDocumentsResponse": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.TicketDocument"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    }
+                },
+                "required": [
+                    "items"
+                ],
+                "type": "object"
+            },
+            "queue.TicketEvent": {
+                "properties": {
+                    "actorId": {
+                        "type": "string"
+                    },
+                    "fromStatus": {
+                        "type": "string"
+                    },
+                    "id": {
+                        "type": "string"
+                    },
+                    "occurredAt": {
+                        "type": "string"
+                    },
+                    "toStatus": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "occurredAt",
+                    "toStatus"
+                ],
+                "type": "object"
+            },
+            "queue.TicketHistoryPage": {
+                "properties": {
+                    "items": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.TicketEvent"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
+                    },
+                    "total": {
+                        "type": "integer"
                     }
                 },
                 "required": [
@@ -627,6 +1079,14 @@
                         "example": "2026-11-07",
                         "type": "string"
                     },
+                    "feedbackState": {
+                        "enum": [
+                            "eligible",
+                            "submitted",
+                            "closed"
+                        ],
+                        "type": "string"
+                    },
                     "id": {
                         "example": "d6d26a41-5c50-4ca9-b4f7-e82d7558da79",
                         "type": "string"
@@ -642,6 +1102,16 @@
                     "queueName": {
                         "example": "Main queue",
                         "type": "string"
+                    },
+                    "queueProgress": {
+                        "$ref": "#/components/schemas/queue.QueueProgress"
+                    },
+                    "requestAnswers": {
+                        "items": {
+                            "$ref": "#/components/schemas/queue.ServiceRequestAnswer"
+                        },
+                        "type": "array",
+                        "uniqueItems": false
                     },
                     "serviceId": {
                         "example": "10000000-0000-4000-8000-000000000002",
@@ -719,6 +1189,24 @@
                 ],
                 "type": "object"
             },
+            "queue.queueJoinControlRequest": {
+                "properties": {
+                    "paused": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string"
+                    },
+                    "resumeLocalAt": {
+                        "example": "2026-12-11T15:30",
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "paused"
+                ],
+                "type": "object"
+            },
             "queue.setCounterAssignmentsRequest": {
                 "properties": {
                     "operatorIds": {
@@ -757,6 +1245,22 @@
                 ],
                 "type": "object"
             },
+            "queue.submitTicketFeedbackRequest": {
+                "properties": {
+                    "comment": {
+                        "type": "string"
+                    },
+                    "rating": {
+                        "maximum": 5,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "rating"
+                ],
+                "type": "object"
+            },
             "queue.updateCounterRequest": {
                 "properties": {
                     "active": {
@@ -788,6 +1292,19 @@
                 "required": [
                     "active",
                     "name"
+                ],
+                "type": "object"
+            },
+            "queue.waitThresholdRequest": {
+                "properties": {
+                    "minutes": {
+                        "maximum": 1440,
+                        "minimum": 1,
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "minutes"
                 ],
                 "type": "object"
             }
@@ -994,7 +1511,7 @@
         },
         "/branches/{branchId}/services/{serviceId}/tickets": {
             "post": {
-                "description": "Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.",
+                "description": "Creates a WAITING ticket and allocates its number using the branch-local business date. A customer may have only one active ticket across Quevo. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.",
                 "operationId": "postCustomerTicket",
                 "parameters": [
                     {
@@ -1120,6 +1637,218 @@
                 "summary": "Join a service queue",
                 "tags": [
                     "tickets"
+                ]
+            }
+        },
+        "/branches/{branchId}/services/{serviceId}/tickets/with-documents": {
+            "post": {
+                "description": "Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.",
+                "operationId": "postCustomerTicketWithDocuments",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "properties": {
+                                    "documents": {
+                                        "description": "Supporting documents",
+                                        "items": {
+                                            "format": "binary",
+                                            "type": "string"
+                                        },
+                                        "type": "array"
+                                    },
+                                    "request": {
+                                        "description": "JSON-encoded queue selection and request answers",
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "documents"
+                                ],
+                                "type": "object"
+                            }
+                        }
+                    },
+                    "description": "JSON-encoded queue selection and request answers",
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.TicketResponse"
+                                }
+                            }
+                        },
+                        "description": "Created"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
+                    "413": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Request Entity Too Large"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Join a queue with supporting documents",
+                "tags": [
+                    "tickets"
+                ]
+            }
+        },
+        "/events/queue": {
+            "get": {
+                "responses": {
+                    "200": {
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Server-sent queue update events"
+                    },
+                    "401": {
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "503": {
+                        "content": {
+                            "text/event-stream": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Subscribe to live queue updates",
+                "tags": [
+                    "queue"
                 ]
             }
         },
@@ -1573,6 +2302,190 @@
                 ]
             }
         },
+        "/manager/branches/{branchId}/history-tickets": {
+            "get": {
+                "operationId": "getManagerHistoryTickets",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Maximum tickets",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 50,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Tickets to skip",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.HistoryTicketsPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "List tickets in an assigned branch for history lookup",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/operations": {
+            "get": {
+                "operationId": "getManagerBranchOperations",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.BranchOperations"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get the current branch operations dashboard",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
         "/manager/branches/{branchId}/operators": {
             "get": {
                 "description": "Returns operators in this branch that can be granted queue or counter assignments.",
@@ -1940,6 +2853,214 @@
                 ]
             }
         },
+        "/manager/branches/{branchId}/queues/{queueId}/join-control": {
+            "put": {
+                "operationId": "putManagerQueueJoinControl",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Queue ID",
+                        "in": "path",
+                        "name": "queueId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.queueJoinControlRequest",
+                                "summary": "request",
+                                "description": "Pause state and optional branch-local resume time"
+                            }
+                        }
+                    },
+                    "description": "Pause state and optional branch-local resume time",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Pause or resume joins on a queue",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/queues/{queueId}/wait-threshold": {
+            "put": {
+                "operationId": "putManagerQueueWaitThreshold",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Queue ID",
+                        "in": "path",
+                        "name": "queueId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.waitThresholdRequest",
+                                "summary": "request",
+                                "description": "Wait threshold in minutes"
+                            }
+                        }
+                    },
+                    "description": "Wait threshold in minutes",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Updated"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Set the wait alert threshold for a queue",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
         "/manager/branches/{branchId}/services": {
             "get": {
                 "description": "Returns every service in a branch assigned to the manager, including disabled services.",
@@ -2264,6 +3385,104 @@
                 ]
             }
         },
+        "/manager/branches/{branchId}/services/{serviceId}/feedback": {
+            "get": {
+                "operationId": "getManagerServiceFeedback",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceFeedback"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get private service feedback aggregates and recent comments",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
         "/manager/branches/{branchId}/services/{serviceId}/queues": {
             "post": {
                 "description": "Adds an active queue under a branch service. Queue names are unique per service (case-insensitive).",
@@ -2364,6 +3583,467 @@
                     }
                 ],
                 "summary": "Create a queue",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/services/{serviceId}/request-form": {
+            "get": {
+                "operationId": "getManagerServiceRequestForm",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceRequestForm"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Read a managed service's request form",
+                "tags": [
+                    "manager"
+                ]
+            },
+            "put": {
+                "operationId": "putManagerServiceRequestForm",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.SaveServiceRequestForm",
+                                "summary": "body",
+                                "description": "Ordered field definitions"
+                            }
+                        }
+                    },
+                    "description": "Ordered field definitions",
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceRequestForm"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Replace a managed service's ordered request fields",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/branches/{branchId}/services/{serviceId}/summary": {
+            "get": {
+                "operationId": "getManagerServiceSummary",
+                "parameters": [
+                    {
+                        "description": "Branch ID",
+                        "in": "path",
+                        "name": "branchId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Service ID",
+                        "in": "path",
+                        "name": "serviceId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Start UTC date",
+                        "in": "query",
+                        "name": "from",
+                        "required": true,
+                        "schema": {
+                            "format": "date",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "End UTC date",
+                        "in": "query",
+                        "name": "to",
+                        "required": true,
+                        "schema": {
+                            "format": "date",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.ServiceSummary"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get service summary",
+                "tags": [
+                    "manager"
+                ]
+            }
+        },
+        "/manager/tickets/{ticketId}/history": {
+            "get": {
+                "operationId": "getManagerTicketHistory",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Maximum events",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 50,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Events to skip",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.TicketHistoryPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get a managed branch ticket's status history",
                 "tags": [
                     "manager"
                 ]
@@ -3190,6 +4870,112 @@
                 ]
             }
         },
+        "/operator/tickets/{ticketId}/history": {
+            "get": {
+                "operationId": "getOperatorTicketHistory",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Maximum events",
+                        "in": "query",
+                        "name": "limit",
+                        "schema": {
+                            "default": 50,
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "description": "Events to skip",
+                        "in": "query",
+                        "name": "offset",
+                        "schema": {
+                            "default": 0,
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.TicketHistoryPage"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Get an authorized queue ticket's status history",
+                "tags": [
+                    "operator"
+                ]
+            }
+        },
         "/operator/tickets/{ticketId}/no-show": {
             "post": {
                 "operationId": "postOperatorNoShowTicket",
@@ -3872,6 +5658,366 @@
                     }
                 ],
                 "summary": "Cancel a waiting ticket",
+                "tags": [
+                    "tickets"
+                ]
+            }
+        },
+        "/tickets/{ticketId}/documents": {
+            "get": {
+                "operationId": "getTicketDocuments",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.TicketDocumentsResponse"
+                                }
+                            }
+                        },
+                        "description": "OK"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "List authorized supporting documents",
+                "tags": [
+                    "tickets"
+                ]
+            }
+        },
+        "/tickets/{ticketId}/documents/{documentId}": {
+            "get": {
+                "operationId": "getTicketDocument",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "description": "Document ID",
+                        "in": "path",
+                        "name": "documentId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "description": "Document bytes"
+                    },
+                    "400": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "500": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            },
+                            "image/jpeg": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            },
+                            "image/png": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Read an authorized supporting document",
+                "tags": [
+                    "tickets"
+                ]
+            }
+        },
+        "/tickets/{ticketId}/feedback": {
+            "post": {
+                "operationId": "postCustomerTicketFeedback",
+                "parameters": [
+                    {
+                        "description": "Ticket ID",
+                        "in": "path",
+                        "name": "ticketId",
+                        "required": true,
+                        "schema": {
+                            "format": "uuid",
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/queue.submitTicketFeedbackRequest",
+                                "summary": "request",
+                                "description": "Rating and optional comment"
+                            }
+                        }
+                    },
+                    "description": "Rating and optional comment",
+                    "required": true
+                },
+                "responses": {
+                    "204": {
+                        "description": "Submitted"
+                    },
+                    "400": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Bad Request"
+                    },
+                    "401": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Forbidden"
+                    },
+                    "404": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Not Found"
+                    },
+                    "409": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Conflict"
+                    },
+                    "500": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/queue.QueueErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Internal Server Error"
+                    },
+                    "503": {
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/auth.ErrorResponse"
+                                }
+                            }
+                        },
+                        "description": "Service Unavailable"
+                    }
+                },
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "summary": "Submit post-service feedback for my completed ticket",
                 "tags": [
                     "tickets"
                 ]

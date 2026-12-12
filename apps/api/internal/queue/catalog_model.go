@@ -17,8 +17,9 @@ var (
 
 // ManagedBranch is a branch explicitly assigned to a branch manager.
 type ManagedBranch struct {
-	ID   string `json:"id" binding:"required"`
-	Name string `json:"name" binding:"required"`
+	ID       string `json:"id" binding:"required"`
+	Name     string `json:"name" binding:"required"`
+	Timezone string `json:"timezone,omitempty"`
 }
 
 // ManagedService is a branch service as seen by its manager, including disabled services.
