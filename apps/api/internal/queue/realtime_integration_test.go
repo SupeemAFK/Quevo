@@ -78,29 +78,16 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	}
 
 	recipientHub := NewQueueUpdateHub()
-	recipientUpdates := recipientHub.Subscribe("", queueIDs, nil)
+	recipientUpdates := recipientHub.Subscribe("", recipientID, queueIDs, nil)
 	defer recipientUpdates.unsubscribe()
 	if _, err := repository.HandoffTicket(ctx, database.DemoOperatorID, ticket.ID, recipientID); err != nil {
 		t.Fatalf("handoff ticket: %v", err)
 	}
 	handoffNotice := waitForNotice()
-	if handoffNotice.CustomerID != database.DemoCustomerID || handoffNotice.QueueID != database.DemoServiceID || handoffNotice.TicketID != ticket.ID {
-		t.Fatalf("handoff notification = %#v; want customer, queue, and ticket IDs", handoffNotice)
+	if handoffNotice.CustomerID != database.DemoCustomerID || handoffNotice.QueueID != database.DemoServiceID || handoffNotice.TicketID != ticket.ID || handoffNotice.AssignedOperatorID != recipientID {
+		t.Fatalf("handoff notification = %#v; want customer, queue, ticket, and recipient IDs", handoffNotice)
 	}
 	recipientHub.publish(handoffNotice)
-	select {
-	case <-recipientUpdates.updates:
-	case <-time.After(time.Second):
-		t.Fatal("authorized recipient queue did not receive the committed handoff update")
-	}
-	if notices := recipientUpdates.drain(); len(notices) != 1 || notices[0].TicketID != ticket.ID {
-		t.Fatalf("handoff notices = %#v; want the transferred ticket", notices)
-	}
-	queueIDs, ticketIDs, err := repository.operatorQueueUpdateScopes(ctx, recipientID)
-	if err != nil {
-		t.Fatalf("resolve recipient's post-handoff scopes: %v", err)
-	}
-	recipientUpdates.updateScope(queueIDs, ticketIDs)
 
 	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM operator_services WHERE operator_id = $1 AND service_id = $2`, recipientID, database.DemoServiceID); err != nil {
 		t.Fatalf("revoke recipient's queue grant: %v", err)
@@ -113,7 +100,7 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	if len(queueIDs) != 0 || !hasAssignedOnlyQueue {
 		t.Fatalf("assigned-only queue scope = %v, assigned-only=%v; want no queue-wide scope", queueIDs, hasAssignedOnlyQueue)
 	}
-	ticketIDs, err = repository.listOperatorCurrentTicketIDs(ctx, recipientID)
+	ticketIDs, err := repository.listOperatorCurrentTicketIDs(ctx, recipientID)
 	if err != nil {
 		t.Fatalf("list recipient's current ticket IDs: %v", err)
 	}
@@ -121,13 +108,10 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 		t.Fatalf("assigned-only ticket scope = %v; want only %s", ticketIDs, ticket.ID)
 	}
 
-	// The stream subscribed while the operator still had a queue grant. If the
-	// assigned ticket and an unrelated ticket change before it wakes, both
-	// candidates must survive coalescing so authorization can keep only the
-	// assigned ticket's update.
-	currentTicketNotice := queueUpdateNotice{CustomerID: database.DemoCustomerID, QueueID: database.DemoServiceID, TicketID: ticket.ID}
+	// The subscription opened before the handoff and still has its original
+	// queue-wide scope. A later unrelated notice must leave the pending handoff
+	// available for authorization after the grant is revoked.
 	otherTicketNotice := queueUpdateNotice{CustomerID: uuid.NewString(), QueueID: database.DemoServiceID, TicketID: uuid.NewString()}
-	recipientHub.publish(currentTicketNotice)
 	recipientHub.publish(otherTicketNotice)
 	select {
 	case <-recipientUpdates.updates:
@@ -163,7 +147,7 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	if _, err := repository.TransitionTicket(ctx, recipientID, ticket.ID, "start"); err != nil {
 		t.Fatalf("assigned-only operator starts current ticket: %v", err)
 	}
-	currentTicketNotice = waitForNotice()
+	currentTicketNotice := waitForNotice()
 	if currentTicketNotice.TicketID != ticket.ID {
 		t.Fatalf("current ticket notification = %#v; want ticket %s", currentTicketNotice, ticket.ID)
 	}
@@ -195,8 +179,8 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 		t.Fatalf("assigned-only operator completes current ticket: %v", err)
 	}
 	completionNotice := waitForNotice()
-	if completionNotice.TicketID != ticket.ID {
-		t.Fatalf("completion notification = %#v; want ticket %s", completionNotice, ticket.ID)
+	if completionNotice.TicketID != ticket.ID || completionNotice.AssignedOperatorID != recipientID {
+		t.Fatalf("completion notification = %#v; want ticket %s assigned to %s", completionNotice, ticket.ID, recipientID)
 	}
 	recipientHub.publish(completionNotice)
 	select {

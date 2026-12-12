@@ -6,13 +6,13 @@ import (
 
 func TestQueueUpdateHubScopesAndCoalescesNotifications(t *testing.T) {
 	hub := NewQueueUpdateHub()
-	customerUpdates := hub.Subscribe("customer-1", nil, nil)
+	customerUpdates := hub.Subscribe("customer-1", "", nil, nil)
 	defer customerUpdates.unsubscribe()
-	operatorUpdates := hub.Subscribe("", []string{"queue-1", "queue-2"}, nil)
+	operatorUpdates := hub.Subscribe("", "operator-1", []string{"queue-1", "queue-2"}, nil)
 	defer operatorUpdates.unsubscribe()
-	assignedOnlyUpdates := hub.Subscribe("", nil, []string{"ticket-1"})
+	assignedOnlyUpdates := hub.Subscribe("", "operator-2", nil, []string{"ticket-1"})
 	defer assignedOnlyUpdates.unsubscribe()
-	unrelatedUpdates := hub.Subscribe("customer-2", []string{"queue-3"}, nil)
+	unrelatedUpdates := hub.Subscribe("customer-2", "", []string{"queue-3"}, nil)
 	defer unrelatedUpdates.unsubscribe()
 
 	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1", TicketID: "ticket-2"})
@@ -39,7 +39,7 @@ func TestQueueUpdateHubScopesAndCoalescesNotifications(t *testing.T) {
 
 func TestQueueUpdateHubPreservesAssignedTicketAlongsideQueueHint(t *testing.T) {
 	hub := NewQueueUpdateHub()
-	subscription := hub.Subscribe("", []string{"queue-1"}, []string{"ticket-1"})
+	subscription := hub.Subscribe("", "operator-1", []string{"queue-1"}, []string{"ticket-1"})
 	defer subscription.unsubscribe()
 
 	// Model an assigned-ticket update followed by an unrelated update in the
@@ -63,9 +63,37 @@ func TestQueueUpdateHubPreservesAssignedTicketAlongsideQueueHint(t *testing.T) {
 	}
 }
 
+func TestQueueUpdateHubRoutesNewAssignmentToItsOperator(t *testing.T) {
+	hub := NewQueueUpdateHub()
+	recipient := hub.Subscribe("", "recipient", nil, nil)
+	defer recipient.unsubscribe()
+	other := hub.Subscribe("", "other", nil, nil)
+	defer other.unsubscribe()
+
+	notice := queueUpdateNotice{
+		CustomerID: "customer-1", QueueID: "queue-1", TicketID: "ticket-1",
+		AssignedOperatorID: "recipient",
+	}
+	hub.publish(notice)
+
+	select {
+	case <-recipient.updates:
+	default:
+		t.Fatal("new assignee was not notified before their subscription scope refreshed")
+	}
+	if notices := recipient.drain(); len(notices) != 1 || notices[0] != notice {
+		t.Fatalf("recipient notices = %#v; want the new assignment", notices)
+	}
+	select {
+	case <-other.updates:
+		t.Fatal("unrelated operator was notified of the new assignment")
+	default:
+	}
+}
+
 func TestQueueUpdateHubSubscriptionCanBeRemoved(t *testing.T) {
 	hub := NewQueueUpdateHub()
-	subscription := hub.Subscribe("customer-1", nil, nil)
+	subscription := hub.Subscribe("customer-1", "", nil, nil)
 	subscription.unsubscribe()
 
 	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1"})

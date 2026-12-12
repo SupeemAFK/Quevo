@@ -18,13 +18,15 @@ import (
 const queueUpdatesChannel = "quevo_queue_updates"
 
 type queueUpdateNotice struct {
-	CustomerID string `json:"customerId"`
-	QueueID    string `json:"queueId"`
-	TicketID   string `json:"ticketId"`
+	CustomerID         string `json:"customerId"`
+	QueueID            string `json:"queueId"`
+	TicketID           string `json:"ticketId"`
+	AssignedOperatorID string `json:"assignedOperatorId"`
 }
 
 type queueUpdateSubscription struct {
 	customerID string
+	operatorID string
 	queueIDs   map[string]struct{}
 	ticketIDs  map[string]struct{}
 	updates    chan struct{}
@@ -51,7 +53,7 @@ func NewQueueUpdateHub() *QueueUpdateHub {
 	return &QueueUpdateHub{subscribers: make(map[uint64]*queueUpdateSubscription)}
 }
 
-func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) queueUpdateSubscriptionHandle {
+func (h *QueueUpdateHub) Subscribe(customerID, operatorID string, queueIDs, ticketIDs []string) queueUpdateSubscriptionHandle {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -60,6 +62,7 @@ func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []stri
 	updates := make(chan struct{}, 1)
 	h.subscribers[id] = &queueUpdateSubscription{
 		customerID: customerID,
+		operatorID: operatorID,
 		queueIDs:   stringSet(queueIDs),
 		ticketIDs:  stringSet(ticketIDs),
 		updates:    updates,
@@ -107,8 +110,9 @@ func (h *QueueUpdateHub) publish(notice queueUpdateNotice) {
 		switch {
 		case subscriber.customerID != "" && subscriber.customerID == notice.CustomerID:
 			key = "customer"
-		case ticketMatch:
-			// Preserve assigned-ticket hints separately from queue-wide hints.
+		case ticketMatch, subscriber.operatorID != "" && subscriber.operatorID == notice.AssignedOperatorID:
+			// The notification's assignee also covers tickets assigned since the last scope refresh.
+			// Keep these updates separate from queue-wide hints until delivery authorization.
 			key = "ticket:" + notice.TicketID
 		case queueMatch:
 			// One queue hint is enough to refresh the queue snapshot.
@@ -203,14 +207,15 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 		writeQueueError(c, http.StatusUnauthorized, "unauthorized", "Authentication is required")
 		return
 	}
-	customerID := ""
+	var customerID, operatorID string
 	var queueIDs, ticketIDs []string
 	switch actor.Role {
 	case auth.RoleCustomer:
 		customerID = actor.ID
 	case auth.RoleOperator:
+		operatorID = actor.ID
 		var err error
-		queueIDs, ticketIDs, err = h.repository.operatorQueueUpdateScopes(c.Request.Context(), actor.ID)
+		queueIDs, ticketIDs, err = h.repository.operatorQueueUpdateScopes(c.Request.Context(), operatorID)
 		if err != nil {
 			writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
 			return
@@ -220,7 +225,7 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 		return
 	}
 
-	subscription := h.eventHub.Subscribe(customerID, queueIDs, ticketIDs)
+	subscription := h.eventHub.Subscribe(customerID, operatorID, queueIDs, ticketIDs)
 	defer subscription.unsubscribe()
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache, no-transform")
@@ -255,7 +260,7 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 				return true
 			}
 			if actor.Role == auth.RoleOperator {
-				queueIDs, ticketIDs, err := h.repository.operatorQueueUpdateScopes(c.Request.Context(), actor.ID)
+				queueIDs, ticketIDs, err := h.repository.operatorQueueUpdateScopes(c.Request.Context(), operatorID)
 				if err != nil {
 					// Fail closed and let EventSource reconnect with a freshly resolved scope.
 					zap.L().Warn("closing queue update stream after authorization check failed", zap.Error(err))
@@ -264,7 +269,7 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 				subscription.updateScope(queueIDs, ticketIDs)
 				allowedAny := false
 				for _, notice := range notices {
-					allowed, err := h.repository.operatorCanReceiveQueueUpdate(c.Request.Context(), actor.ID, notice, queueIDs, ticketIDs)
+					allowed, err := h.repository.operatorCanReceiveQueueUpdate(c.Request.Context(), operatorID, notice, queueIDs, ticketIDs)
 					if err != nil {
 						zap.L().Warn("closing queue update stream after authorization check failed", zap.Error(err))
 						return false
