@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
+import { chooseOption } from './select-option'
 
 const pixel = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL1sAAAAASUVORK5CYII=',
@@ -41,8 +42,8 @@ test('banking services require documents, preview images, and preserve uploads o
   ]) {
     await page.goto('/customer')
     await page.getByRole('radio', { name: new RegExp(scenario.service) }).check()
-    await page.getByLabel(scenario.product[0]).selectOption({ label: scenario.product[1] })
-    await page.getByLabel(scenario.purpose[0]).selectOption({ label: scenario.purpose[1] })
+    await chooseOption(page, page.getByLabel(scenario.product[0]), scenario.product[1])
+    await chooseOption(page, page.getByLabel(scenario.purpose[0]), scenario.purpose[1])
     const picker = page.getByLabel('Choose supporting documents')
     await page.getByRole('button', { name: 'Join queue' }).click()
     await expect(page.getByText('Attach at least one supporting document to join this service.')).toBeVisible()

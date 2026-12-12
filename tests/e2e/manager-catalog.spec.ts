@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { chooseOption } from './select-option'
 
 const customerPassword = process.env.QUEVO_E2E_CUSTOMER_PASSWORD!
 const managerPassword = process.env.QUEVO_E2E_MANAGER_PASSWORD!
@@ -147,7 +148,7 @@ test('manager can filter a service summary by UTC date', async ({ page }) => {
   await signIn(page, 'manager@quevo.local', managerPassword)
   await page.goto('/manager')
   const summary = page.getByRole('region', { name: 'Service summary' })
-  await summary.getByLabel('Summary service').selectOption({ label: 'General Service' })
+  await chooseOption(page, summary.getByLabel('Summary service'), 'General Service')
   await summary.getByLabel('Start date (UTC)').fill('2000-01-01')
   await summary.getByLabel('End date (UTC)').fill('2000-01-02')
   await expect(summary.getByText('No queue activity for this range.')).toBeVisible()
@@ -178,7 +179,7 @@ test('manager configures scoped questions and assigned staff can read submitted 
   await row.getByRole('button', { name: 'Save operators' }).click()
 
   await page.getByText('Service request forms', { exact: true }).click()
-  await page.getByLabel('Request form service').selectOption({ label: serviceName })
+  await chooseOption(page, page.getByLabel('Request form service'), serviceName)
   await page.getByRole('button', { name: 'Add question' }).click()
   const first = page.getByRole('group', { name: 'Question 1' })
   await first.getByLabel('Question label').fill('Visit reason')
@@ -187,13 +188,13 @@ test('manager configures scoped questions and assigned staff can read submitted 
   await page.getByRole('button', { name: 'Add question' }).click()
   const second = page.getByRole('group', { name: 'Question 2' })
   await second.getByLabel('Question label').fill('Short note')
-  await second.getByLabel('Answer type').selectOption('short_text')
+  await chooseOption(page, second.getByLabel('Answer type'), 'Short text')
   await second.getByRole('button', { name: 'Move up' }).click()
   await expect(first.getByLabel('Question label')).toHaveValue('Short note')
   await page.getByRole('button', { name: 'Add question' }).click()
   const third = page.getByRole('group', { name: 'Question 3' })
   await third.getByLabel('Question label').fill('Visit details')
-  await third.getByLabel('Answer type').selectOption('long_text')
+  await chooseOption(page, third.getByLabel('Answer type'), 'Long answer')
   await page.getByRole('button', { name: 'Save request form' }).click()
   await expect(page.getByText('Request form saved.')).toBeVisible()
 
@@ -212,7 +213,7 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await expect(reason).toBeFocused()
     await expect(customer.getByText('Answer this question to continue.')).toBeVisible()
     await customer.getByLabel('Short note (optional)').fill('Please review the address.')
-    await reason.selectOption('Update')
+    await chooseOption(page, reason, 'Update')
     const details = customer.getByLabel('Visit details (optional)')
     await details.fill('x'.repeat(1001))
     await customer.getByRole('button', { name: 'Join queue' }).click()
