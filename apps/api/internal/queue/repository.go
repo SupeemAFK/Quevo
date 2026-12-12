@@ -340,7 +340,7 @@ func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticket
 		return Ticket{}, err, false
 	}
 	if err := tx.Commit().Error; err != nil {
-		return Ticket{}, fmt.Errorf("commit ticket transaction: %w", err), true
+		return ticket, fmt.Errorf("commit ticket transaction: %w", err), true
 	}
 	return ticket, nil, false
 }

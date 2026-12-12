@@ -11,6 +11,7 @@ import (
 	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"example.com/quevo/apps/api/internal/platform/database"
 	"example.com/quevo/apps/api/internal/platform/objectstorage"
@@ -225,6 +226,30 @@ func TestRequiredDocumentsJoinAtomically(t *testing.T) {
 	var contentIsNull bool
 	if err := sqlDB.QueryRowContext(ctx, `SELECT content IS NULL FROM ticket_documents WHERE id = $1`, items[0].ID).Scan(&contentIsNull); err != nil || !contentIsNull {
 		t.Fatalf("new document content should not be stored in PostgreSQL: null=%v err=%v", contentIsNull, err)
+	}
+}
+
+func TestJoinQueuePreservesTicketWhenCommitFails(t *testing.T) {
+	ctx, db, sqlDB := newSeededPostgresDB(t)
+	repo := NewRepository(db)
+	requestedTicketID := uuid.NewString()
+	date := time.Date(2026, 12, 12, 0, 0, 0, 0, time.UTC)
+	mustReplayExec(t, ctx, sqlDB, `CREATE FUNCTION reject_ticket_commit() RETURNS trigger
+		LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'simulated commit rejection' USING ERRCODE = '23514'; END $$;
+		CREATE CONSTRAINT TRIGGER reject_ticket_commit AFTER INSERT ON tickets
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_ticket_commit()`)
+
+	ticket, err, outcomeUncertain := repo.joinQueue(ctx, JoinQueueInput{
+		CustomerID:   database.DemoCustomerID,
+		BranchID:     database.DemoBranchID,
+		ServiceID:    database.DemoServiceID,
+		BusinessDate: date,
+	}, requestedTicketID, nil)
+	if err == nil || !outcomeUncertain {
+		t.Fatalf("expected a commit error with an uncertain outcome, ticket=%+v err=%v uncertain=%v", ticket, err, outcomeUncertain)
+	}
+	if ticket.ID != requestedTicketID {
+		t.Fatalf("commit error discarded the populated ticket: got ID %q, want %q", ticket.ID, requestedTicketID)
 	}
 }
 
