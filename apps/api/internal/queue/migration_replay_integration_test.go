@@ -79,8 +79,8 @@ func TestForwardMigrationDropsLegacyCustomerTicketIndex(t *testing.T) {
 	mustReplayExec(t, ctx, sqlDB, `INSERT INTO service_queues (id, branch_id, service_id, name, active)
 		VALUES ($1, $2, $3, 'Priority queue', true)`,
 		priorityQueueID, database.DemoBranchID, database.DemoServiceID)
-	// Keep ticket numbers distinct so the only blocker for the second queue is
-	// the legacy customer-wide active-ticket index, not service-wide numbering.
+	// Keep ticket numbers distinct so this test exercises the global active-ticket
+	// rule rather than failing because of duplicate numbering.
 	mustReplayExec(t, ctx, sqlDB, `INSERT INTO queue_sequences
 		(branch_id, service_id, queue_id, business_date, last_issued)
 		SELECT $1, $2, $3, (now() AT TIME ZONE b.timezone)::date, 1
@@ -109,16 +109,24 @@ func TestForwardMigrationDropsLegacyCustomerTicketIndex(t *testing.T) {
 	if mainJoin.Code != http.StatusCreated {
 		t.Fatalf("join main queue = %d: %s", mainJoin.Code, mainJoin.Body.String())
 	}
-	priorityJoin := queueAPIRequest(router, http.MethodPost, joinPath,
-		map[string]string{"queueId": priorityQueueID}, customer)
-	if priorityJoin.Code != http.StatusCreated {
-		t.Fatalf("join second queue = %d: %s", priorityJoin.Code, priorityJoin.Body.String())
-	}
-
-	var mainTicket, priorityTicket TicketResponse
+	var mainTicket TicketResponse
 	if err := json.Unmarshal(mainJoin.Body.Bytes(), &mainTicket); err != nil {
 		t.Fatalf("decode main queue ticket: %v", err)
 	}
+	priorityJoin := queueAPIRequest(router, http.MethodPost, joinPath,
+		map[string]string{"queueId": priorityQueueID}, customer)
+	if priorityJoin.Code != http.StatusConflict {
+		t.Fatalf("join second queue while active = %d: %s; want %d", priorityJoin.Code, priorityJoin.Body.String(), http.StatusConflict)
+	}
+	if _, err := NewRepository(gormDB).CancelCustomerTicket(ctx, database.DemoCustomerID, mainTicket.ID); err != nil {
+		t.Fatalf("cancel main queue ticket: %v", err)
+	}
+	priorityJoin = queueAPIRequest(router, http.MethodPost, joinPath,
+		map[string]string{"queueId": priorityQueueID}, customer)
+	if priorityJoin.Code != http.StatusCreated {
+		t.Fatalf("join second queue after cancellation = %d: %s", priorityJoin.Code, priorityJoin.Body.String())
+	}
+	var priorityTicket TicketResponse
 	if err := json.Unmarshal(priorityJoin.Body.Bytes(), &priorityTicket); err != nil {
 		t.Fatalf("decode second queue ticket: %v", err)
 	}
@@ -135,8 +143,8 @@ func TestForwardMigrationDropsLegacyCustomerTicketIndex(t *testing.T) {
 		database.DemoCustomerID).Scan(&activeCount); err != nil {
 		t.Fatalf("count active customer tickets: %v", err)
 	}
-	if activeCount != 2 {
-		t.Fatalf("active customer tickets = %d; want 2", activeCount)
+	if activeCount != 1 {
+		t.Fatalf("active customer tickets after rejoining = %d; want 1", activeCount)
 	}
 }
 

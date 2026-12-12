@@ -639,7 +639,7 @@
                         "type": "string"
                     },
                     "message": {
-                        "example": "You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.",
+                        "example": "You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service.",
                         "type": "string"
                     },
                     "requestId": {

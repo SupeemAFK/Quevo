@@ -215,10 +215,8 @@ export function CustomerServiceSelection({
         {hasActiveTicket ? (
           <p className="border-l-2 border-border pl-3 text-sm text-muted-foreground" role="status">
             {activeTickets.length === 1
-              ? 'You already have an active ticket.'
-              : 'You already have active tickets.'}{' '}
-            Wait until {activeTickets.length === 1 ? 'it is' : 'they are'} completed, skipped, or
-            cancelled before joining another service.
+              ? 'Your active ticket must be completed, skipped, cancelled, or marked as a no-show before you can join another service.'
+              : 'Your active tickets must be completed, skipped, cancelled, or marked as no-shows before you can join another service.'}
           </p>
         ) : null}
 

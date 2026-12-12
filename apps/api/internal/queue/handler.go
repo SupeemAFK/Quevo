@@ -62,7 +62,7 @@ type TicketResponse struct {
 
 type QueueErrorResponse struct {
 	Code      string `json:"code" binding:"required" example:"active_ticket_exists"`
-	Message   string `json:"message" binding:"required" example:"You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service."`
+	Message   string `json:"message" binding:"required" example:"You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service."`
 	RequestID string `json:"requestId" binding:"required" example:"0e85b5d4-fdda-48fd-a026-45128b73afc3"`
 }
 
@@ -243,7 +243,7 @@ func (h Handler) createWaitingTicket(c *gin.Context, req JoinQueueRequest, docum
 		return
 	}
 	if errors.Is(err, ErrActiveTicket) {
-		writeQueueError(c, http.StatusConflict, "active_ticket_exists", "You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.")
+		writeQueueError(c, http.StatusConflict, "active_ticket_exists", "You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service.")
 		return
 	}
 	if errors.Is(err, ErrQueueUnauthorized) {

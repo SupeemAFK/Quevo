@@ -343,7 +343,7 @@ describe('CustomerServiceSelection', () => {
       }),
     ).toHaveAttribute('href', '/tickets/ticket-1')
     expect(screen.getByRole('status')).toHaveTextContent(
-      'Wait until it is completed, skipped, or cancelled before joining another service.',
+      'Your active ticket must be completed, skipped, cancelled, or marked as a no-show before you can join another service.',
     )
     expect(screen.getByRole('radio', { name: /General Service.*Demo Branch/ })).toBeDisabled()
     expect(screen.getByRole('radio', { name: /Passport Service.*City Branch/ })).toBeDisabled()
@@ -406,7 +406,7 @@ describe('CustomerServiceSelection', () => {
     render(
       <CustomerServiceSelection
         activeTickets={[activeTicket]}
-        error="You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service."
+        error="You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service."
         joining={false}
         onJoin={vi.fn()}
         services={[generalService]}
@@ -414,7 +414,7 @@ describe('CustomerServiceSelection', () => {
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.',
+      'You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service.',
     )
     expect(screen.getByRole('link', { name: /View ticket 12/ })).toBeInTheDocument()
   })

@@ -1055,7 +1055,7 @@ export interface components {
         "queue.QueueErrorResponse": {
             /** @example active_ticket_exists */
             code: string;
-            /** @example You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service. */
+            /** @example You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service. */
             message: string;
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;
