@@ -105,8 +105,11 @@ func validBucketName(name string) bool {
 		return false
 	}
 	for i, char := range name {
-		valid := char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '-' || char == '_'
-		if !valid || (i == 0 || i == len(name)-1) && !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9') {
+		alphanumeric := char >= 'a' && char <= 'z' || char >= '0' && char <= '9'
+		if !alphanumeric && char != '-' && char != '_' {
+			return false
+		}
+		if (i == 0 || i == len(name)-1) && !alphanumeric {
 			return false
 		}
 	}
