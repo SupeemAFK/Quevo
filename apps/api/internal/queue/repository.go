@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"example.com/quevo/apps/api/internal/platform/objectstorage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -20,6 +22,7 @@ var (
 	ErrServiceUnavailable          = errors.New("service is not available")
 	ErrTicketNotFound              = errors.New("customer ticket not found")
 	ErrHandoffRecipientUnavailable = errors.New("handoff recipient is unavailable")
+	ErrDocumentStorageUnavailable  = errors.New("ticket document storage is unavailable")
 )
 
 type Settings struct {
@@ -28,12 +31,17 @@ type Settings struct {
 }
 
 type Repository struct {
-	db       *gorm.DB
-	settings Settings
+	db            *gorm.DB
+	settings      Settings
+	documentStore objectstorage.Store
 }
 
 func NewRepository(db *gorm.DB, settings ...Settings) *Repository {
-	repository := &Repository{db: db}
+	return NewRepositoryWithDocumentStore(db, nil, settings...)
+}
+
+func NewRepositoryWithDocumentStore(db *gorm.DB, documentStore objectstorage.Store, settings ...Settings) *Repository {
+	repository := &Repository{db: db, documentStore: documentStore}
 	if len(settings) != 0 {
 		repository.settings = settings[0]
 	}
@@ -97,8 +105,128 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 // JoinQueue creates a waiting ticket and allocates its number in one transaction.
 // If BusinessDate is zero, the repository calculates it using the branch timezone.
 func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticket, error) {
+	if len(input.documents) == 0 {
+		ticket, err, _ := r.joinQueue(ctx, input, uuid.NewString(), nil)
+		return ticket, err
+	}
+	if r.documentStore == nil {
+		return Ticket{}, ErrDocumentStorageUnavailable
+	}
+
+	ticketID := uuid.NewString()
+	prepared := make([]preparedTicketDocument, 0, len(input.documents))
+	for _, document := range input.documents {
+		documentID := uuid.NewString()
+		prepared = append(prepared, preparedTicketDocument{
+			id: documentID, fileName: document.fileName, mediaType: document.mediaType,
+			objectKey: "ticket-documents/" + ticketID + "/" + documentID,
+		})
+	}
+	uploaded, err := r.putTicketDocuments(ctx, input.documents, prepared)
+	if err != nil {
+		if cleanupErr := r.deleteTicketDocuments(ctx, uploaded); cleanupErr != nil {
+			return Ticket{}, errors.Join(err, fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+		}
+		return Ticket{}, err
+	}
+	ticket, err, commitOutcomeUncertain := r.joinQueue(ctx, input, ticketID, prepared)
+	if err != nil {
+		if commitOutcomeUncertain {
+			reconcileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+			ticketExists, documentsLinked, reconcileErr := r.reconcileTicketCommit(reconcileCtx, ticketID, prepared)
+			cancel()
+			if reconcileErr == nil && ticketExists && documentsLinked {
+				return ticket, nil
+			}
+			if reconcileErr != nil || ticketExists || !isDefinitivePostgresCommitFailure(err) {
+				return Ticket{}, errors.Join(err, fmt.Errorf("ticket commit outcome is uncertain; uploaded documents were preserved"), reconcileErr)
+			}
+		}
+		if cleanupErr := r.deleteTicketDocuments(ctx, uploaded); cleanupErr != nil {
+			return Ticket{}, errors.Join(err, fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+		}
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
+type preparedTicketDocument struct {
+	id, fileName, mediaType, objectKey, sha256 string
+	byteSize, generation                       int64
+}
+
+func (r *Repository) putTicketDocuments(ctx context.Context, uploads []ticketDocumentUpload, prepared []preparedTicketDocument) ([]preparedTicketDocument, error) {
+	uploaded := make([]preparedTicketDocument, 0, len(prepared))
+	for i, document := range uploads {
+		reader, err := document.openContent()
+		if err != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("open ticket document: %w", err))
+		}
+		metadata, putErr := r.documentStore.Put(ctx, prepared[i].objectKey, document.mediaType, reader)
+		closeErr := reader.Close()
+		if putErr != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("store ticket document: %w", putErr))
+		}
+		prepared[i].byteSize = metadata.Size
+		prepared[i].sha256 = metadata.SHA256
+		prepared[i].generation = metadata.Generation
+		uploaded = append(uploaded, prepared[i])
+		if closeErr != nil {
+			return uploaded, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("close ticket document: %w", closeErr))
+		}
+	}
+	return uploaded, nil
+}
+
+func (r *Repository) deleteTicketDocuments(ctx context.Context, documents []preparedTicketDocument) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	var cleanupErrors []error
+	for _, document := range documents {
+		if err := r.documentStore.Delete(cleanupCtx, document.objectKey, document.generation); err != nil {
+			cleanupErrors = append(cleanupErrors, err)
+		}
+	}
+	return errors.Join(cleanupErrors...)
+}
+
+func isDefinitivePostgresCommitFailure(err error) bool {
+	var stateError interface{ SQLState() string }
+	if !errors.As(err, &stateError) {
+		return false
+	}
+	state := stateError.SQLState()
+	return state != "" && !strings.HasPrefix(state, "08") && state != "40003" && state != "08007"
+}
+
+func (r *Repository) reconcileTicketCommit(ctx context.Context, ticketID string, documents []preparedTicketDocument) (ticketExists, documentsLinked bool, err error) {
+	if err := r.db.WithContext(ctx).Raw("SELECT EXISTS (SELECT 1 FROM tickets WHERE id = ?)", ticketID).Row().Scan(&ticketExists); err != nil {
+		return false, false, fmt.Errorf("check ticket after ambiguous commit: %w", err)
+	}
+	if !ticketExists {
+		return false, false, nil
+	}
+	for _, document := range documents {
+		var linked bool
+		if err := r.db.WithContext(ctx).Raw(`SELECT EXISTS (
+			SELECT 1 FROM ticket_documents WHERE id = ? AND ticket_id = ? AND storage_object_key = ?
+		)`, document.id, ticketID, document.objectKey).Row().Scan(&linked); err != nil {
+			return true, false, fmt.Errorf("check ticket document after ambiguous commit: %w", err)
+		}
+		if !linked {
+			return true, false, nil
+		}
+	}
+	return true, true, nil
+}
+
+func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticketID string, documents []preparedTicketDocument) (Ticket, error, bool) {
 	var ticket Ticket
-	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	tx := r.db.WithContext(ctx).Begin()
+	if tx.Error != nil {
+		return Ticket{}, fmt.Errorf("begin ticket transaction: %w", tx.Error), false
+	}
+	err := func() error {
 		// Resolve the target queue. An empty QueueID selects the service's
 		// compatible main queue (whose ID equals the service ID).
 		requestedQueueID := input.QueueID
@@ -182,7 +310,7 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING', ?::jsonb)
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
 			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`,
-			uuid.NewString(), branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
+			ticketID, branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
 			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
 		if err != nil {
@@ -191,9 +319,11 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		if err := writeTicketEvent(tx, ticket.ID, "", "WAITING", input.CustomerID); err != nil {
 			return err
 		}
-		for _, document := range input.documents {
-			if err := tx.Exec(`INSERT INTO ticket_documents (id, ticket_id, file_name, media_type, content)
-				VALUES (?, ?, ?, ?, ?)`, uuid.NewString(), ticket.ID, document.fileName, document.mediaType, document.content).Error; err != nil {
+		for _, document := range documents {
+			if err := tx.Exec(`INSERT INTO ticket_documents
+				(id, ticket_id, uploaded_by, file_name, media_type, byte_size, sha256, storage_object_key)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, document.id, ticket.ID, input.CustomerID,
+				document.fileName, document.mediaType, document.byteSize, document.sha256, document.objectKey).Error; err != nil {
 				return fmt.Errorf("save ticket document: %w", err)
 			}
 		}
@@ -202,11 +332,17 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		ticket.QueueID = requestedQueueID
 		ticket.QueueName = queueName
 		return nil
-	})
+	}()
 	if err != nil {
-		return Ticket{}, err
+		if rollbackErr := tx.Rollback().Error; rollbackErr != nil {
+			err = errors.Join(err, fmt.Errorf("rollback ticket transaction: %w", rollbackErr))
+		}
+		return Ticket{}, err, false
 	}
-	return ticket, nil
+	if err := tx.Commit().Error; err != nil {
+		return ticket, fmt.Errorf("commit ticket transaction: %w", err), true
+	}
+	return ticket, nil, false
 }
 
 func (r *Repository) FindCustomerTicket(ctx context.Context, customerID, ticketID string) (Ticket, error) {

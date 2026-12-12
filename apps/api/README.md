@@ -37,12 +37,15 @@ Zap writes structured JSON for application and HTTP request logs. Request logs i
 | --- | --- | --- |
 | `PORT` | `8080` | HTTP listen port |
 | `DATABASE_URL` | unset | PostgreSQL connection URL; leave unset to disable database initialization |
+| `TICKET_DOCUMENTS_BUCKET` | unset | Private Google Cloud Storage bucket for ticket attachments; leave unset to disable document uploads |
 | `DB_MAX_IDLE_CONNS` | `5` | Maximum idle database connections |
 | `DB_MAX_OPEN_CONNS` | `10` | Maximum open database connections |
 | `TICKET_FEEDBACK_WINDOW` | `168h` | Time after completion during which the owner can submit feedback |
 | `WAIT_ESTIMATE_LOOKBACK` | `168h` | Maximum age of recent completed tickets used to estimate wait |
 | `DB_CONN_MAX_LIFETIME` | `30m` | Maximum lifetime for a pooled database connection |
 | `SESSION_TTL` | `12h` | Lifetime for newly created sessions |
+
+Ticket-document uploads use Application Default Credentials. On Cloud Run, grant the runtime service account object access on this bucket; for local uploads, configure ADC and set the bucket name without a `gs://` prefix. Uploaded bytes stay in private object storage, while PostgreSQL stores ticket ownership and document metadata. Existing database-stored documents remain readable. See [document storage and deployment setup](../../docs/document-storage.md).
 
 ## Endpoint
 
@@ -76,6 +79,7 @@ The health handler does not connect to PostgreSQL.
 - `internal/app` wires optional infrastructure and configures the HTTP server and router.
 - `internal/platform/config` parses and validates environment variables.
 - `internal/platform/database` owns the reusable PostgreSQL pool, versioned migrations, and demo seed logic.
+- `internal/platform/objectstorage` implements private Google Cloud Storage access for ticket attachments.
 - `internal/auth` verifies credentials, stores opaque server-side sessions, and enforces session and role checks.
 - `internal/health` owns the current HTTP handler and route registration.
 

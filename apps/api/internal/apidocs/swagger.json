@@ -1642,7 +1642,7 @@
         },
         "/branches/{branchId}/services/{serviceId}/tickets/with-documents": {
             "post": {
-                "description": "Creates the ticket and attaches the files in one transaction. Send up to five PDF, PNG, or JPG files of at most 10 MiB each in repeated documents parts.",
+                "description": "Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. If ticket creation fails, uploaded objects are removed.",
                 "operationId": "postCustomerTicketWithDocuments",
                 "parameters": [
                     {

@@ -1,10 +1,14 @@
 package queue
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -15,13 +19,14 @@ import (
 	"unicode/utf8"
 
 	"example.com/quevo/apps/api/internal/auth"
+	"example.com/quevo/apps/api/internal/platform/objectstorage"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
 const (
 	maxTicketDocuments     = 5
-	maxTicketDocumentBytes = 10 << 20
+	maxTicketDocumentBytes = objectstorage.MaxTicketDocumentBytes
 	maxDocumentRequest     = maxTicketDocuments*maxTicketDocumentBytes + (128 << 10)
 )
 
@@ -38,6 +43,7 @@ type ticketDocumentUpload struct {
 	fileName  string
 	mediaType string
 	content   []byte
+	open      func() (io.ReadCloser, error)
 }
 
 type TicketDocument struct {
@@ -52,11 +58,14 @@ type TicketDocumentsResponse struct {
 
 type storedTicketDocument struct {
 	TicketDocument
-	Content []byte
+	Content          []byte
+	StorageObjectKey sql.NullString
+	ByteSize         int64
+	SHA256           string
 }
 
 // @Summary Join a queue with supporting documents
-// @Description Creates the ticket and attaches the files in one transaction. Send up to five PDF, PNG, or JPG files of at most 10 MiB each in repeated documents parts.
+// @Description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. If ticket creation fails, uploaded objects are removed.
 // @ID postCustomerTicketWithDocuments
 // @Tags tickets
 // @Accept mpfd
@@ -122,27 +131,40 @@ func readDocumentUpload(header *multipart.FileHeader) (ticketDocumentUpload, err
 	if err != nil {
 		return ticketDocumentUpload{}, err
 	}
-	defer func() { _ = file.Close() }()
-	content, err := io.ReadAll(io.LimitReader(file, maxTicketDocumentBytes+1))
-	if err != nil || len(content) == 0 || len(content) > maxTicketDocumentBytes {
+	var sample [512]byte
+	n, readErr := io.ReadFull(file, sample[:])
+	closeErr := file.Close()
+	if readErr != nil && !errors.Is(readErr, io.EOF) && !errors.Is(readErr, io.ErrUnexpectedEOF) {
 		return ticketDocumentUpload{}, errInvalidDocument
 	}
-	mediaType := http.DetectContentType(content)
+	if closeErr != nil || n == 0 {
+		return ticketDocumentUpload{}, errInvalidDocument
+	}
+	mediaType := http.DetectContentType(sample[:n])
+	var validType bool
 	switch strings.ToLower(filepath.Ext(name)) {
 	case ".pdf":
-		if mediaType == "application/pdf" {
-			return ticketDocumentUpload{name, mediaType, content}, nil
-		}
+		validType = mediaType == "application/pdf"
 	case ".jpg", ".jpeg":
-		if mediaType == "image/jpeg" {
-			return ticketDocumentUpload{name, mediaType, content}, nil
-		}
+		validType = mediaType == "image/jpeg"
 	case ".png":
-		if mediaType == "image/png" {
-			return ticketDocumentUpload{name, mediaType, content}, nil
-		}
+		validType = mediaType == "image/png"
 	}
-	return ticketDocumentUpload{}, errInvalidDocument
+	if !validType {
+		return ticketDocumentUpload{}, errInvalidDocument
+	}
+	return ticketDocumentUpload{
+		fileName:  name,
+		mediaType: mediaType,
+		open:      func() (io.ReadCloser, error) { return header.Open() },
+	}, nil
+}
+
+func (u ticketDocumentUpload) openContent() (io.ReadCloser, error) {
+	if u.open != nil {
+		return u.open()
+	}
+	return io.NopCloser(bytes.NewReader(u.content)), nil
 }
 
 // Document bytes are available to the owner, an assigned operator handling the
@@ -178,8 +200,36 @@ func (r *Repository) findDocument(ctx context.Context, actorID, ticketID, docume
 	var document storedTicketDocument
 	err := ticketsWithDocumentAccess(r.db.WithContext(ctx), actorID, ticketID).
 		Joins("JOIN ticket_documents d ON d.ticket_id = t.id AND d.id = ?", documentID).
-		Select("d.id::text AS id, d.file_name, d.media_type, d.content").Take(&document).Error
-	return document, err
+		Select("d.id::text AS id, d.file_name, d.media_type, d.content, d.storage_object_key, d.byte_size, d.sha256").Take(&document).Error
+	if err != nil {
+		return storedTicketDocument{}, err
+	}
+	if len(document.Content) == 0 && document.StorageObjectKey.Valid {
+		if r.documentStore == nil {
+			return storedTicketDocument{}, ErrDocumentStorageUnavailable
+		}
+		content, err := r.documentStore.Get(ctx, document.StorageObjectKey.String)
+		if err != nil {
+			return storedTicketDocument{}, errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("read ticket document object: %w", err))
+		}
+		digest := sha256.Sum256(content)
+		if int64(len(content)) != document.ByteSize || !equalDigest(strings.TrimSpace(document.SHA256), hex.EncodeToString(digest[:])) {
+			return storedTicketDocument{}, errors.New("ticket document integrity check failed")
+		}
+		document.Content = content
+	}
+	return document, nil
+}
+
+func equalDigest(expected, actual string) bool {
+	if len(expected) != len(actual) {
+		return false
+	}
+	var difference byte
+	for i := range expected {
+		difference |= expected[i] ^ actual[i]
+	}
+	return difference == 0
 }
 
 // @Summary List authorized supporting documents
@@ -241,6 +291,10 @@ func (h Handler) getTicketDocument(c *gin.Context) {
 		return
 	}
 	if err != nil {
+		if errors.Is(err, ErrDocumentStorageUnavailable) {
+			writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Ticket documents are temporarily unavailable")
+			return
+		}
 		writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
 		return
 	}

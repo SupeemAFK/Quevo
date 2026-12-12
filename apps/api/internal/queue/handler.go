@@ -219,6 +219,10 @@ func (h Handler) createWaitingTicket(c *gin.Context, req JoinQueueRequest, docum
 		writeQueueError(c, http.StatusBadRequest, "invalid_ticket_documents", "This service does not accept supporting documents.")
 		return
 	}
+	if errors.Is(err, ErrDocumentStorageUnavailable) {
+		writeQueueError(c, http.StatusServiceUnavailable, "service_unavailable", "Ticket documents are temporarily unavailable")
+		return
+	}
 	if errors.Is(err, ErrInvalidServiceAnswers) {
 		writeQueueError(c, http.StatusBadRequest, "invalid_request_answers", "Review the latest request form and check your answers.")
 		return

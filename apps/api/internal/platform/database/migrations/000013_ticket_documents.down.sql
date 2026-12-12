@@ -2,7 +2,7 @@ DO $$
 BEGIN
     IF EXISTS (
         SELECT 1 FROM pg_attribute
-        WHERE attrelid = 'ticket_documents'::regclass AND attname = 'uploaded_by' AND NOT attisdropped
+        WHERE attrelid = 'services'::regclass AND attname = 'allows_uploads' AND NOT attisdropped
     ) THEN
         DROP TRIGGER IF EXISTS ticket_documents_fill_legacy_metadata ON ticket_documents;
         DROP INDEX IF EXISTS ticket_documents_ticket_id_idx;

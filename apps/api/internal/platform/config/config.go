@@ -11,14 +11,15 @@ import (
 )
 
 type Config struct {
-	Port                 int
-	DatabaseURL          string
-	DBMaxIdleConns       int
-	DBMaxOpenConns       int
-	DBConnMaxLifetime    time.Duration
-	SessionTTL           time.Duration
-	WaitEstimateLookback time.Duration
-	FeedbackWindow       time.Duration
+	Port                  int
+	DatabaseURL           string
+	TicketDocumentsBucket string
+	DBMaxIdleConns        int
+	DBMaxOpenConns        int
+	DBConnMaxLifetime     time.Duration
+	SessionTTL            time.Duration
+	WaitEstimateLookback  time.Duration
+	FeedbackWindow        time.Duration
 }
 
 func Load() (Config, error) {
@@ -33,14 +34,15 @@ func Load() (Config, error) {
 		return values[key]
 	}
 	cfg := Config{
-		Port:                 8080,
-		DBMaxIdleConns:       5,
-		DBMaxOpenConns:       10,
-		DBConnMaxLifetime:    30 * time.Minute,
-		SessionTTL:           12 * time.Hour,
-		WaitEstimateLookback: 7 * 24 * time.Hour,
-		FeedbackWindow:       7 * 24 * time.Hour,
-		DatabaseURL:          strings.TrimSpace(get("DATABASE_URL")),
+		Port:                  8080,
+		DBMaxIdleConns:        5,
+		DBMaxOpenConns:        10,
+		DBConnMaxLifetime:     30 * time.Minute,
+		SessionTTL:            12 * time.Hour,
+		WaitEstimateLookback:  7 * 24 * time.Hour,
+		FeedbackWindow:        7 * 24 * time.Hour,
+		DatabaseURL:           strings.TrimSpace(get("DATABASE_URL")),
+		TicketDocumentsBucket: strings.TrimSpace(get("TICKET_DOCUMENTS_BUCKET")),
 	}
 
 	if cfg.Port, err = intFromEnv(get, "PORT", cfg.Port); err != nil {
@@ -91,8 +93,27 @@ func Load() (Config, error) {
 	if cfg.SessionTTL <= 0 {
 		return Config{}, fmt.Errorf("SESSION_TTL must be greater than 0")
 	}
+	if cfg.TicketDocumentsBucket != "" && !validBucketName(cfg.TicketDocumentsBucket) {
+		return Config{}, fmt.Errorf("TICKET_DOCUMENTS_BUCKET must be a Cloud Storage bucket name")
+	}
 
 	return cfg, nil
+}
+
+func validBucketName(name string) bool {
+	if len(name) < 3 || len(name) > 63 || strings.Contains(name, ".") {
+		return false
+	}
+	for i, char := range name {
+		alphanumeric := char >= 'a' && char <= 'z' || char >= '0' && char <= '9'
+		if !alphanumeric && char != '-' && char != '_' {
+			return false
+		}
+		if (i == 0 || i == len(name)-1) && !alphanumeric {
+			return false
+		}
+	}
+	return true
 }
 
 func intFromEnv(get func(string) string, key string, fallback int) (int, error) {
