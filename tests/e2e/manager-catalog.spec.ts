@@ -213,7 +213,7 @@ test('manager configures scoped questions and assigned staff can read submitted 
     await expect(reason).toBeFocused()
     await expect(customer.getByText('Answer this question to continue.')).toBeVisible()
     await customer.getByLabel('Short note (optional)').fill('Please review the address.')
-    await chooseOption(page, reason, 'Update')
+    await chooseOption(customer, reason, 'Update')
     const details = customer.getByLabel('Visit details (optional)')
     await details.fill('x'.repeat(1001))
     await customer.getByRole('button', { name: 'Join queue' }).click()
