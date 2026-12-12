@@ -321,12 +321,37 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(operator.getByText('Ticket 5', { exact: true })).toBeVisible()
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Call next' }))
   await expect(operator.getByTestId('operator-current-ticket')).toHaveText('5')
+
+  const handoffReceiver = await browser.newPage({ viewport: { width: 320, height: 780 } })
+  await handoffReceiver.emulateMedia({ reducedMotion: 'reduce' })
+  await handoffReceiver.goto('/login')
+  await handoffReceiver.waitForLoadState('networkidle')
+  await handoffReceiver.getByLabel('Email').fill('handoff-operator@quevo.local')
+  await handoffReceiver.getByLabel('Password').fill(process.env.QUEVO_E2E_OPERATOR_PASSWORD!)
+  await handoffReceiver.getByRole('button', { name: 'Sign in' }).click()
+  await activateWithKeyboard(
+    handoffReceiver,
+    handoffReceiver.getByRole('button', { name: 'Open navigation menu' }),
+  )
+  const receiverQueueLink = handoffReceiver.getByRole('link', { name: 'Open operator queue' })
+  await expect(receiverQueueLink).toBeVisible()
+  const receiverUpdateStream = handoffReceiver.waitForResponse(
+    (response) => response.url().endsWith('/api/events/queue') && response.status() === 200,
+  )
+  await activateWithKeyboard(handoffReceiver, receiverQueueLink)
+  await receiverUpdateStream
+  await expect(handoffReceiver.getByRole('heading', { name: 'Operator queue' })).toBeVisible()
+
   await operator.getByRole('button', { name: 'Transfer ticket' }).click()
   const transferDialog = operator.getByRole('dialog', { name: 'Transfer ticket' })
   await expect(transferDialog).toBeVisible()
   await transferDialog.getByLabel('Available operator').selectOption({ label: 'Handoff Operator' })
   await transferDialog.getByRole('button', { name: 'Transfer ticket' }).click()
   await expect(operator.getByRole('status')).toHaveText('Ticket 5 transferred to Handoff Operator.')
+  await expect(handoffReceiver.getByTestId('operator-current-ticket')).toHaveText('5', {
+    timeout: 5_000,
+  })
+  await handoffReceiver.close()
   await expect(operator.getByTestId('operator-current-ticket')).toHaveCount(0)
   await expect(operator.getByRole('button', { name: 'Start service' })).toHaveCount(0)
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()

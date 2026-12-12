@@ -82,9 +82,9 @@ The health handler does not connect to PostgreSQL.
 - `internal/platform/objectstorage` implements private Google Cloud Storage access for ticket attachments.
 - `internal/auth` verifies credentials, stores opaque server-side sessions, and enforces session and role checks.
 - `internal/health` owns the current HTTP handler and route registration.
-- `internal/queue/realtime.go` streams authorized queue-change hints over SSE. A PostgreSQL listener receives commit-aware notifications from `ticket_events`; normal REST reads remain the source of truth.
+- `internal/queue/realtime.go` streams authorized queue-change hints over SSE. A PostgreSQL listener receives commit-aware notifications from `ticket_events` and `ticket_handoffs`; normal REST reads remain the source of truth.
 
-Queue update streams use the existing API and PostgreSQL deployment; they do not require a separate Cloud Run service. Each API instance listens on the PostgreSQL notification channel and fans updates out only to customers who own the changed ticket and operators assigned to its queue. The web app proxies the stream using its existing HttpOnly session cookie. Streams reconnect before the API's write deadline, and the client keeps its 10-second refetch as a fallback.
+Queue update streams use the existing API and PostgreSQL deployment; they do not require a separate Cloud Run service. Each API instance listens on the PostgreSQL notification channel and fans updates out to the customer who owns the changed ticket, operators with a current grant for its queue, and operators whose only access is their assigned in-flight ticket. Assigned-only streams receive notifications for that ticket only. The web app proxies the stream using its existing HttpOnly session cookie. Streams rotate before the API's write deadline; the browser reconnects normally, while streams closed by a transient HTTP failure retry with a capped backoff. The client also keeps its 10-second refetch as a fallback.
 
 Future features should live in their own `internal/<feature>` package. A feature should add handler, service, repository, model, and DTO files only when needed, then expose a route-registration function that `internal/app/router.go` calls with a group under `/api/v1`. Keep cross-feature wiring explicit and avoid placeholder interfaces until a concrete use requires them.
 

@@ -20,11 +20,13 @@ const queueUpdatesChannel = "quevo_queue_updates"
 type queueUpdateNotice struct {
 	CustomerID string `json:"customerId"`
 	QueueID    string `json:"queueId"`
+	TicketID   string `json:"ticketId"`
 }
 
 type queueUpdateSubscription struct {
 	customerID string
 	queueIDs   map[string]struct{}
+	ticketIDs  map[string]struct{}
 	updates    chan struct{}
 }
 
@@ -41,7 +43,7 @@ func NewQueueUpdateHub() *QueueUpdateHub {
 	return &QueueUpdateHub{subscribers: make(map[uint64]queueUpdateSubscription)}
 }
 
-func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs []string) (<-chan struct{}, func()) {
+func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) (<-chan struct{}, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -51,8 +53,17 @@ func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs []string) (<-chan
 	for _, queueID := range queueIDs {
 		queueSet[queueID] = struct{}{}
 	}
+	ticketSet := make(map[string]struct{}, len(ticketIDs))
+	for _, ticketID := range ticketIDs {
+		ticketSet[ticketID] = struct{}{}
+	}
 	updates := make(chan struct{}, 1)
-	h.subscribers[id] = queueUpdateSubscription{customerID: customerID, queueIDs: queueSet, updates: updates}
+	h.subscribers[id] = queueUpdateSubscription{
+		customerID: customerID,
+		queueIDs:   queueSet,
+		ticketIDs:  ticketSet,
+		updates:    updates,
+	}
 	return updates, func() {
 		h.mu.Lock()
 		delete(h.subscribers, id)
@@ -65,7 +76,8 @@ func (h *QueueUpdateHub) publish(notice queueUpdateNotice) {
 	defer h.mu.RUnlock()
 	for _, subscriber := range h.subscribers {
 		_, queueMatch := subscriber.queueIDs[notice.QueueID]
-		if subscriber.customerID == notice.CustomerID || queueMatch {
+		_, ticketMatch := subscriber.ticketIDs[notice.TicketID]
+		if subscriber.customerID == notice.CustomerID || queueMatch || ticketMatch {
 			select {
 			case subscriber.updates <- struct{}{}:
 			default:
@@ -146,7 +158,7 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 		return
 	}
 	customerID := ""
-	var queueIDs []string
+	var queueIDs, ticketIDs []string
 	switch actor.Role {
 	case auth.RoleCustomer:
 		customerID = actor.ID
@@ -156,16 +168,21 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 			writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
 			return
 		}
-		queueIDs = make([]string, 0, len(queues))
-		for _, queue := range queues {
-			queueIDs = append(queueIDs, queue.QueueID)
+		var hasAssignedOnlyQueue bool
+		queueIDs, hasAssignedOnlyQueue = operatorQueueUpdateScope(queues)
+		if hasAssignedOnlyQueue {
+			ticketIDs, err = h.repository.listOperatorCurrentTicketIDs(c.Request.Context(), actor.ID)
+			if err != nil {
+				writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
+				return
+			}
 		}
 	default:
 		writeQueueError(c, http.StatusForbidden, "forbidden", "This role cannot subscribe to queue updates")
 		return
 	}
 
-	updates, unsubscribe := h.eventHub.Subscribe(customerID, queueIDs)
+	updates, unsubscribe := h.eventHub.Subscribe(customerID, queueIDs, ticketIDs)
 	defer unsubscribe()
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache, no-transform")
@@ -199,4 +216,16 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 			return true
 		}
 	})
+}
+
+func operatorQueueUpdateScope(queues []OperatorQueue) (queueIDs []string, hasAssignedOnlyQueue bool) {
+	queueIDs = make([]string, 0, len(queues))
+	for _, queue := range queues {
+		if queue.AssignedOnly {
+			hasAssignedOnlyQueue = true
+			continue
+		}
+		queueIDs = append(queueIDs, queue.QueueID)
+	}
+	return queueIDs, hasAssignedOnlyQueue
 }

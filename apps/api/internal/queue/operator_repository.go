@@ -97,6 +97,20 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 	return queues, nil
 }
 
+func (r *Repository) listOperatorCurrentTicketIDs(ctx context.Context, operatorID string) ([]string, error) {
+	var ticketIDs []string
+	err := r.db.WithContext(ctx).Raw(`SELECT id::text FROM tickets
+		WHERE assigned_operator_id = ? AND status IN ('PENDING', 'OPERATING')
+		ORDER BY id`, operatorID).Scan(&ticketIDs).Error
+	if err != nil {
+		return nil, fmt.Errorf("list operator's current ticket IDs: %w", err)
+	}
+	if ticketIDs == nil {
+		ticketIDs = []string{}
+	}
+	return ticketIDs, nil
+}
+
 func (r *Repository) GetOperatorQueue(ctx context.Context, operatorID, branchID, serviceID string) (OperatorQueueDetail, error) {
 	// Service-level access targets the compatible main queue; use
 	// GetOperatorQueueByQueue for individual queues.
