@@ -62,6 +62,19 @@ const serviceWithRequestForm: Service = {
   ],
 }
 
+const serviceWithOptionalRequestForm: Service = {
+  ...generalService,
+  requestFields: [
+    {
+      id: 'account-type-optional',
+      label: 'Account type',
+      required: false,
+      type: 'single_select',
+      options: ['Everyday account', 'Savings account'],
+    },
+  ],
+}
+
 const queuelessService: Service = {
   ...generalService,
   queues: [],
@@ -184,6 +197,32 @@ describe('CustomerServiceSelection', () => {
       service: serviceWithRequestForm,
       queueId: 'q1',
       requestAnswers: { 'account-type': 'Savings account' },
+    })
+  })
+
+  it('lets a customer clear an optional dropdown answer before joining', async () => {
+    const user = userEvent.setup()
+    const onJoin = vi.fn()
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={onJoin}
+        services={[serviceWithOptionalRequestForm]}
+      />,
+    )
+
+    const field = screen.getByRole('combobox', { name: 'Account type (optional)' })
+    await user.click(field)
+    await user.click(await screen.findByRole('option', { name: 'Savings account' }))
+    await user.click(field)
+    await user.click(await screen.findByRole('option', { name: 'No answer' }))
+    await user.click(screen.getByRole('button', { name: 'Join queue' }))
+
+    expect(onJoin).toHaveBeenCalledWith({
+      service: serviceWithOptionalRequestForm,
+      queueId: 'q1',
     })
   })
 

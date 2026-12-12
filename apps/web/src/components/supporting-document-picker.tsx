@@ -1,5 +1,5 @@
 import { FileUp, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from './ui/button'
 
 export function validateSupportingDocuments(files: File[]) {
@@ -18,9 +18,11 @@ export function validateSupportingDocuments(files: File[]) {
 export function SupportingDocumentPicker({
   guidance,
   disabled,
+  buttonRef,
 }: {
   guidance: string
   disabled: boolean
+  buttonRef: RefObject<HTMLButtonElement | null>
 }) {
   const [files, setFiles] = useState<Array<{ id: number; file: File }>>([])
   const inputRef = useRef<HTMLInputElement>(null)
@@ -63,6 +65,7 @@ export function SupportingDocumentPicker({
         }
       />
       <Button
+        ref={buttonRef}
         className="min-h-10"
         disabled={disabled}
         onClick={() => inputRef.current?.click()}

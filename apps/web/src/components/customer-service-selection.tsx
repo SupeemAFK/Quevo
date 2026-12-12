@@ -30,6 +30,8 @@ type JoinSelection = {
   files?: File[]
 }
 
+const NO_ANSWER_VALUE = '__quevo_no_answer__'
+
 type CustomerServiceSelectionProps = {
   services: ServiceOption[]
   activeTickets: ActiveTicket[]
@@ -50,6 +52,7 @@ export function CustomerServiceSelection({
   const [selectionError, setSelectionError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const joinStartedRef = useRef(false)
+  const supportingDocumentsButtonRef = useRef<HTMLButtonElement>(null)
   const singleService = services.length === 1 ? services[0] : undefined
   const selectedService =
     services.find((service) => service.id === selectedServiceID) ?? singleService
@@ -82,7 +85,8 @@ export function CustomerServiceSelection({
     const requestAnswers: Record<string, string> = {}
     const errors: Record<string, string> = {}
     for (const field of selectedService.requestFields ?? []) {
-      const value = String(data.get(field.id) ?? '').trim()
+      const submittedValue = String(data.get(field.id) ?? '').trim()
+      const value = submittedValue === NO_ANSWER_VALUE ? '' : submittedValue
       const maxLength = field.type === 'long_text' ? 1000 : 200
       if (!value && field.required) {
         errors[field.id] = 'Answer this question to continue.'
@@ -108,8 +112,7 @@ export function CustomerServiceSelection({
       const documentError = validateSupportingDocuments(files)
       if (documentError) {
         setSelectionError(documentError)
-        const picker = form.elements.namedItem('documents')
-        if (picker instanceof HTMLElement) picker.focus()
+        supportingDocumentsButtonRef.current?.focus()
         return
       }
     }
@@ -388,6 +391,9 @@ export function CustomerServiceSelection({
                           <SelectValue placeholder="Choose an option" />
                         </SelectTrigger>
                         <SelectContent>
+                          {!field.required ? (
+                            <SelectItem value={NO_ANSWER_VALUE}>No answer</SelectItem>
+                          ) : null}
                           {field.options?.filter(Boolean).map((option) => (
                             <SelectItem value={option} key={option}>
                               {option}
@@ -419,6 +425,7 @@ export function CustomerServiceSelection({
               key={selectedService.id}
               guidance={selectedService.documentGuidance}
               disabled={joining}
+              buttonRef={supportingDocumentsButtonRef}
             />
           ) : null}
           {joining ? <LoadingMessage>Joining queue…</LoadingMessage> : null}

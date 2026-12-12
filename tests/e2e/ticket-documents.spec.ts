@@ -44,10 +44,11 @@ test('banking services require documents, preview images, and preserve uploads o
     await page.getByRole('radio', { name: new RegExp(scenario.service) }).check()
     await chooseOption(page, page.getByLabel(scenario.product[0]), scenario.product[1])
     await chooseOption(page, page.getByLabel(scenario.purpose[0]), scenario.purpose[1])
-    const picker = page.getByLabel('Choose supporting documents')
+    const picker = page.locator('#supporting-documents')
+    const chooseFilesButton = page.getByRole('button', { name: 'Choose files' })
     await page.getByRole('button', { name: 'Join queue' }).click()
     await expect(page.getByText('Attach at least one supporting document to join this service.')).toBeVisible()
-    await expect(picker).toBeFocused()
+    await expect(chooseFilesButton).toBeFocused()
 
     await picker.setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid image') })
     await page.getByRole('button', { name: 'Join queue' }).click()
