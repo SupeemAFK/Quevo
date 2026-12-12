@@ -19,13 +19,19 @@ import (
 )
 
 type memoryDocumentStore struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	failPut bool
+	mu             sync.Mutex
+	objects        map[string]memoryDocumentObject
+	nextGeneration int64
+	failPut        bool
+}
+
+type memoryDocumentObject struct {
+	content    []byte
+	generation int64
 }
 
 func newMemoryDocumentStore() *memoryDocumentStore {
-	return &memoryDocumentStore{objects: make(map[string][]byte)}
+	return &memoryDocumentStore{objects: make(map[string]memoryDocumentObject)}
 }
 
 func (s *memoryDocumentStore) Put(_ context.Context, key, _ string, content io.Reader) (objectstorage.ObjectMetadata, error) {
@@ -34,6 +40,9 @@ func (s *memoryDocumentStore) Put(_ context.Context, key, _ string, content io.R
 	if s.failPut {
 		return objectstorage.ObjectMetadata{}, errors.New("simulated object storage failure")
 	}
+	if _, exists := s.objects[key]; exists {
+		return objectstorage.ObjectMetadata{}, errors.New("object already exists")
+	}
 	data, err := io.ReadAll(io.LimitReader(content, objectstorage.MaxTicketDocumentBytes+1))
 	if err != nil {
 		return objectstorage.ObjectMetadata{}, err
@@ -41,25 +50,29 @@ func (s *memoryDocumentStore) Put(_ context.Context, key, _ string, content io.R
 	if len(data) == 0 || len(data) > objectstorage.MaxTicketDocumentBytes {
 		return objectstorage.ObjectMetadata{}, errors.New("invalid object size")
 	}
-	s.objects[key] = data
+	s.nextGeneration++
+	generation := s.nextGeneration
+	s.objects[key] = memoryDocumentObject{content: data, generation: generation}
 	digest := sha256.Sum256(data)
-	return objectstorage.ObjectMetadata{Size: int64(len(data)), SHA256: fmt.Sprintf("%x", digest)}, nil
+	return objectstorage.ObjectMetadata{Size: int64(len(data)), SHA256: fmt.Sprintf("%x", digest), Generation: generation}, nil
 }
 
 func (s *memoryDocumentStore) Get(_ context.Context, key string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	content, exists := s.objects[key]
+	object, exists := s.objects[key]
 	if !exists {
 		return nil, errors.New("object not found")
 	}
-	return append([]byte(nil), content...), nil
+	return append([]byte(nil), object.content...), nil
 }
 
-func (s *memoryDocumentStore) Delete(_ context.Context, key string) error {
+func (s *memoryDocumentStore) Delete(_ context.Context, key string, generation int64) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	delete(s.objects, key)
+	if object, exists := s.objects[key]; exists && object.generation == generation {
+		delete(s.objects, key)
+	}
 	return nil
 }
 
@@ -69,6 +82,56 @@ func (s *memoryDocumentStore) count() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.objects)
+}
+
+func (s *memoryDocumentStore) generation(key string) int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.objects[key].generation
+}
+
+func TestTicketDocumentCompensationRequiresConfirmedGeneration(t *testing.T) {
+	ctx := context.Background()
+	store := newMemoryDocumentStore()
+	repo := &Repository{documentStore: store}
+	key := "ticket-documents/test/document"
+	store.mu.Lock()
+	store.nextGeneration++
+	store.objects[key] = memoryDocumentObject{content: []byte("pre-existing object"), generation: store.nextGeneration}
+	store.mu.Unlock()
+
+	uploads := []ticketDocumentUpload{{fileName: "new.pdf", mediaType: "application/pdf", content: []byte("%PDF-1.7\n")}}
+	prepared := []preparedTicketDocument{{objectKey: key}}
+	confirmed, err := repo.putTicketDocuments(ctx, uploads, prepared)
+	if !errors.Is(err, ErrDocumentStorageUnavailable) || len(confirmed) != 0 {
+		t.Fatalf("create-only collision must not confirm ownership of the existing object: confirmed=%d err=%v", len(confirmed), err)
+	}
+	if err := repo.deleteTicketDocuments(ctx, confirmed); err != nil {
+		t.Fatal(err)
+	}
+	content, err := store.Get(ctx, key)
+	if err != nil || string(content) != "pre-existing object" {
+		t.Fatalf("failed create-only upload must preserve the pre-existing object: content=%q err=%v", content, err)
+	}
+
+	store.mu.Lock()
+	delete(store.objects, key)
+	store.mu.Unlock()
+	confirmed, err = repo.putTicketDocuments(ctx, uploads, prepared)
+	if err != nil || len(confirmed) != 1 || confirmed[0].generation == 0 {
+		t.Fatalf("successful upload should record its generation: confirmed=%+v err=%v", confirmed, err)
+	}
+	store.mu.Lock()
+	store.nextGeneration++
+	store.objects[key] = memoryDocumentObject{content: []byte("replacement object"), generation: store.nextGeneration}
+	store.mu.Unlock()
+	if err := repo.deleteTicketDocuments(ctx, confirmed); err != nil {
+		t.Fatal(err)
+	}
+	content, err = store.Get(ctx, key)
+	if err != nil || string(content) != "replacement object" {
+		t.Fatalf("cleanup for an old generation must preserve the replacement: content=%q err=%v", content, err)
+	}
 }
 
 func TestRequiredDocumentsJoinAtomically(t *testing.T) {
@@ -117,6 +180,18 @@ func TestRequiredDocumentsJoinAtomically(t *testing.T) {
 	if err != nil || ticket.TicketNumber != "1" || len(ticket.RequestAnswers) != 2 {
 		t.Fatalf("join after retry: %+v, %v", ticket, err)
 	}
+	legacyDocumentID := uuid.NewString()
+	legacyBytes := []byte("%PDF-1.7\nlegacy API insert")
+	mustReplayExec(t, ctx, sqlDB, `INSERT INTO ticket_documents (id, ticket_id, file_name, media_type, content)
+		VALUES ($1, $2, 'legacy-api.pdf', 'application/pdf', $3)`, legacyDocumentID, ticket.ID, legacyBytes)
+	var legacyUploader string
+	var legacySize int
+	var legacyDigest string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT uploaded_by::text, byte_size, sha256 FROM ticket_documents WHERE id = $1`, legacyDocumentID).
+		Scan(&legacyUploader, &legacySize, &legacyDigest); err != nil || legacyUploader != ticket.CustomerID || legacySize != len(legacyBytes) || legacyDigest != fmt.Sprintf("%x", sha256.Sum256(legacyBytes)) {
+		t.Fatalf("previous API insert should remain valid after the storage migration: uploader=%q size=%d digest=%q err=%v", legacyUploader, legacySize, legacyDigest, err)
+	}
+	mustReplayExec(t, ctx, sqlDB, `DELETE FROM ticket_documents WHERE id = $1`, legacyDocumentID)
 	var eventCount int
 	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM ticket_events WHERE ticket_id = $1", ticket.ID).Scan(&eventCount); err != nil || eventCount != 1 {
 		t.Fatalf("join event count: %d, %v", eventCount, err)
@@ -209,6 +284,18 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 	if err := sqlDB.QueryRowContext(ctx, `SELECT document_guidance FROM services WHERE id = $1`, general.ServiceID).Scan(&guidance); err != nil || guidance != optionalGuidance {
 		t.Fatalf("stored optional guidance: %q, %v", guidance, err)
 	}
+	legacyAPIInsertID := uuid.NewString()
+	legacyAPIBytes := []byte("%PDF-1.7\nlegacy insert after migration")
+	mustReplayExec(t, ctx, sqlDB, `INSERT INTO ticket_documents (id, ticket_id, file_name, media_type, content)
+		VALUES ($1, $2, 'legacy-api.pdf', 'application/pdf', $3)`, legacyAPIInsertID, existingTicket.ID, legacyAPIBytes)
+	var legacyUploader string
+	var legacySize int
+	var legacyDigest string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT uploaded_by::text, byte_size, sha256 FROM ticket_documents WHERE id = $1`, legacyAPIInsertID).
+		Scan(&legacyUploader, &legacySize, &legacyDigest); err != nil || legacyUploader != general.CustomerID || legacySize != len(legacyAPIBytes) || legacyDigest != fmt.Sprintf("%x", sha256.Sum256(legacyAPIBytes)) {
+		t.Fatalf("legacy API insert should work on the migrated UAT schema: uploader=%q size=%d digest=%q err=%v", legacyUploader, legacySize, legacyDigest, err)
+	}
+	mustReplayExec(t, ctx, sqlDB, `DELETE FROM ticket_documents WHERE id = $1`, legacyAPIInsertID)
 	old, err := repo.findDocument(ctx, general.CustomerID, existingTicket.ID, oldDocumentID)
 	if err != nil || string(old.Content) != string(oldBytes) {
 		t.Fatalf("legacy document: %+v, %v", old.TicketDocument, err)
@@ -249,12 +336,29 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 	if objectKey == "" || !contentIsNull || store.count() != 1 {
 		t.Fatalf("new UAT-schema document should use object storage: key=%q contentIsNull=%v objects=%d", objectKey, contentIsNull, store.count())
 	}
-	if err := store.Delete(ctx, objectKey); err != nil {
+	if err := store.Delete(ctx, objectKey, store.generation(objectKey)); err != nil {
 		t.Fatal(err)
 	}
 	mustReplayExec(t, ctx, sqlDB, `DELETE FROM ticket_documents WHERE ticket_id = $1`, newTicket.ID)
 
-	for _, migration := range []string{"000015_ticket_document_object_storage", "000014_queue_document_policy", "000013_ticket_documents"} {
+	rollbackScript, err := os.ReadFile("../platform/database/migrations/000015_ticket_document_object_storage.down.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustReplayExec(t, ctx, sqlDB, string(rollbackScript))
+	rollbackInsertID := uuid.NewString()
+	rollbackBytes := []byte("%PDF-1.7\nlegacy insert after rollback")
+	mustReplayExec(t, ctx, sqlDB, `INSERT INTO ticket_documents (id, ticket_id, file_name, media_type, content)
+		VALUES ($1, $2, 'rollback-api.pdf', 'application/pdf', $3)`, rollbackInsertID, existingTicket.ID, rollbackBytes)
+	var rollbackUploader string
+	var rollbackSize int
+	var rollbackDigest string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT uploaded_by::text, byte_size, sha256 FROM ticket_documents WHERE id = $1`, rollbackInsertID).
+		Scan(&rollbackUploader, &rollbackSize, &rollbackDigest); err != nil || rollbackUploader != general.CustomerID || rollbackSize != len(rollbackBytes) || rollbackDigest != fmt.Sprintf("%x", sha256.Sum256(rollbackBytes)) {
+		t.Fatalf("legacy API insert should work after rolling back object storage: uploader=%q size=%d digest=%q err=%v", rollbackUploader, rollbackSize, rollbackDigest, err)
+	}
+	mustReplayExec(t, ctx, sqlDB, `DELETE FROM ticket_documents WHERE id = $1`, rollbackInsertID)
+	for _, migration := range []string{"000014_queue_document_policy", "000013_ticket_documents"} {
 		script, err := os.ReadFile("../platform/database/migrations/" + migration + ".down.sql")
 		if err != nil {
 			t.Fatal(err)

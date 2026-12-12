@@ -16,14 +16,15 @@ import (
 type Store interface {
 	Put(ctx context.Context, key, contentType string, content io.Reader) (ObjectMetadata, error)
 	Get(ctx context.Context, key string) ([]byte, error)
-	Delete(ctx context.Context, key string) error
+	Delete(ctx context.Context, key string, generation int64) error
 	Close() error
 }
 
 // ObjectMetadata contains the verified size and digest produced while writing an object.
 type ObjectMetadata struct {
-	Size   int64
-	SHA256 string
+	Size       int64
+	SHA256     string
+	Generation int64
 }
 
 type gcsStore struct {
@@ -54,35 +55,34 @@ func (s *gcsStore) Put(ctx context.Context, key, contentType string, content io.
 	hasher := sha256.New()
 	size, err := io.Copy(io.MultiWriter(writer, hasher), io.LimitReader(content, MaxTicketDocumentBytes+1))
 	if err != nil {
-		_ = writer.Close()
-		if !isPreconditionFailed(err) {
-			s.cleanupFailedPut(ctx, key)
+		if closeErr := writer.Close(); closeErr == nil {
+			s.cleanupFailedPut(ctx, key, writer.Attrs().Generation)
 		}
 		return ObjectMetadata{}, err
 	}
 	if size < 1 || size > MaxTicketDocumentBytes {
-		_ = writer.Close()
-		s.cleanupFailedPut(ctx, key)
+		if closeErr := writer.Close(); closeErr == nil {
+			s.cleanupFailedPut(ctx, key, writer.Attrs().Generation)
+		}
 		return ObjectMetadata{}, ErrObjectTooLarge
 	}
 	if err := writer.Close(); err != nil {
-		if !isPreconditionFailed(err) {
-			s.cleanupFailedPut(ctx, key)
-		}
 		return ObjectMetadata{}, err
 	}
-	return ObjectMetadata{Size: size, SHA256: hex.EncodeToString(hasher.Sum(nil))}, nil
+	return ObjectMetadata{
+		Size:       size,
+		SHA256:     hex.EncodeToString(hasher.Sum(nil)),
+		Generation: writer.Attrs().Generation,
+	}, nil
 }
 
-func isPreconditionFailed(err error) bool {
-	var apiError *googleapi.Error
-	return errors.As(err, &apiError) && apiError.Code == 412
-}
-
-func (s *gcsStore) cleanupFailedPut(ctx context.Context, key string) {
+func (s *gcsStore) cleanupFailedPut(ctx context.Context, key string, generation int64) {
+	if generation <= 0 {
+		return
+	}
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	_ = s.Delete(cleanupCtx, key)
+	_ = s.Delete(cleanupCtx, key, generation)
 }
 
 func (s *gcsStore) Get(ctx context.Context, key string) ([]byte, error) {
@@ -97,12 +97,23 @@ func (s *gcsStore) Get(ctx context.Context, key string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(reader, MaxTicketDocumentBytes+1))
 }
 
-func (s *gcsStore) Delete(ctx context.Context, key string) error {
-	err := s.bucket.Object(key).Delete(ctx)
+func (s *gcsStore) Delete(ctx context.Context, key string, generation int64) error {
+	if generation <= 0 {
+		return errors.New("object generation is required for deletion")
+	}
+	err := s.bucket.Object(key).If(storage.Conditions{GenerationMatch: generation}).Delete(ctx)
 	if errors.Is(err, storage.ErrObjectNotExist) {
 		return nil
 	}
+	if isGenerationMismatch(err) {
+		return nil
+	}
 	return err
+}
+
+func isGenerationMismatch(err error) bool {
+	var apiError *googleapi.Error
+	return errors.As(err, &apiError) && apiError.Code == 412
 }
 
 func (s *gcsStore) Close() error { return s.client.Close() }

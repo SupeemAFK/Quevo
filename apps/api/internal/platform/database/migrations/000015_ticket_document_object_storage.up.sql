@@ -21,6 +21,27 @@ ALTER TABLE ticket_documents ALTER COLUMN byte_size SET NOT NULL;
 ALTER TABLE ticket_documents ALTER COLUMN sha256 SET NOT NULL;
 ALTER TABLE ticket_documents ALTER COLUMN content DROP NOT NULL;
 
+-- The migration runs before Cloud Run replaces the previous API revision.
+-- Keep its insert contract working while it still writes bytes to `content`.
+-- This trigger also remains after the down migration, where the metadata
+-- columns are retained for databases that had them before this migration.
+CREATE OR REPLACE FUNCTION fill_legacy_ticket_document_metadata() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    IF NEW.uploaded_by IS NULL THEN
+        SELECT customer_id INTO NEW.uploaded_by FROM tickets WHERE id = NEW.ticket_id;
+    END IF;
+    NEW.byte_size := COALESCE(NEW.byte_size, octet_length(NEW.content));
+    NEW.sha256 := COALESCE(NEW.sha256, encode(sha256(NEW.content), 'hex'));
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS ticket_documents_fill_legacy_metadata ON ticket_documents;
+CREATE TRIGGER ticket_documents_fill_legacy_metadata
+    BEFORE INSERT ON ticket_documents FOR EACH ROW
+    EXECUTE FUNCTION fill_legacy_ticket_document_metadata();
+
 DO $$
 BEGIN
     IF NOT EXISTS (
