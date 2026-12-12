@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"example.com/quevo/apps/api/internal/platform/objectstorage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -20,6 +21,7 @@ var (
 	ErrServiceUnavailable          = errors.New("service is not available")
 	ErrTicketNotFound              = errors.New("customer ticket not found")
 	ErrHandoffRecipientUnavailable = errors.New("handoff recipient is unavailable")
+	ErrDocumentStorageUnavailable  = errors.New("ticket document storage is unavailable")
 )
 
 type Settings struct {
@@ -28,12 +30,17 @@ type Settings struct {
 }
 
 type Repository struct {
-	db       *gorm.DB
-	settings Settings
+	db            *gorm.DB
+	settings      Settings
+	documentStore objectstorage.Store
 }
 
 func NewRepository(db *gorm.DB, settings ...Settings) *Repository {
-	repository := &Repository{db: db}
+	return NewRepositoryWithDocumentStore(db, nil, settings...)
+}
+
+func NewRepositoryWithDocumentStore(db *gorm.DB, documentStore objectstorage.Store, settings ...Settings) *Repository {
+	repository := &Repository{db: db, documentStore: documentStore}
 	if len(settings) != 0 {
 		repository.settings = settings[0]
 	}
@@ -97,6 +104,79 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 // JoinQueue creates a waiting ticket and allocates its number in one transaction.
 // If BusinessDate is zero, the repository calculates it using the branch timezone.
 func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticket, error) {
+	if len(input.documents) == 0 {
+		return r.joinQueue(ctx, input, uuid.NewString(), nil)
+	}
+	if r.documentStore == nil {
+		return Ticket{}, ErrDocumentStorageUnavailable
+	}
+
+	ticketID := uuid.NewString()
+	prepared := make([]preparedTicketDocument, 0, len(input.documents))
+	for _, document := range input.documents {
+		documentID := uuid.NewString()
+		prepared = append(prepared, preparedTicketDocument{
+			id: documentID, fileName: document.fileName, mediaType: document.mediaType,
+			objectKey: "ticket-documents/" + ticketID + "/" + documentID,
+		})
+	}
+	if err := r.putTicketDocuments(ctx, input.documents, prepared); err != nil {
+		return Ticket{}, err
+	}
+	ticket, err := r.joinQueue(ctx, input, ticketID, prepared)
+	if err != nil {
+		if cleanupErr := r.deleteTicketDocuments(ctx, prepared); cleanupErr != nil {
+			return Ticket{}, errors.Join(err, fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+		}
+		return Ticket{}, err
+	}
+	return ticket, nil
+}
+
+type preparedTicketDocument struct {
+	id, fileName, mediaType, objectKey, sha256 string
+	byteSize                                   int64
+}
+
+func (r *Repository) putTicketDocuments(ctx context.Context, uploads []ticketDocumentUpload, prepared []preparedTicketDocument) error {
+	for i, document := range uploads {
+		reader, err := document.openContent()
+		if err != nil {
+			if cleanupErr := r.deleteTicketDocuments(ctx, prepared[:i]); cleanupErr != nil {
+				return errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("open ticket document: %w", err), fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+			}
+			return errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("open ticket document: %w", err))
+		}
+		metadata, putErr := r.documentStore.Put(ctx, prepared[i].objectKey, document.mediaType, reader)
+		closeErr := reader.Close()
+		if putErr == nil && closeErr != nil {
+			putErr = closeErr
+		}
+		if putErr != nil {
+			if cleanupErr := r.deleteTicketDocuments(ctx, prepared[:i+1]); cleanupErr != nil {
+				return errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("store ticket document: %w", putErr), fmt.Errorf("clean up unreferenced ticket documents: %w", cleanupErr))
+			}
+			return errors.Join(ErrDocumentStorageUnavailable, fmt.Errorf("store ticket document: %w", putErr))
+		}
+		prepared[i].byteSize = metadata.Size
+		prepared[i].sha256 = metadata.SHA256
+	}
+	return nil
+}
+
+func (r *Repository) deleteTicketDocuments(ctx context.Context, documents []preparedTicketDocument) error {
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	var cleanupErrors []error
+	for _, document := range documents {
+		if err := r.documentStore.Delete(cleanupCtx, document.objectKey); err != nil {
+			cleanupErrors = append(cleanupErrors, err)
+		}
+	}
+	return errors.Join(cleanupErrors...)
+}
+
+func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticketID string, documents []preparedTicketDocument) (Ticket, error) {
 	var ticket Ticket
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Resolve the target queue. An empty QueueID selects the service's
@@ -182,7 +262,7 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 			VALUES (?, ?, ?, ?, ?, ?, ?, 'WAITING', ?::jsonb)
 			RETURNING id::text, branch_id::text, service_id::text, business_date, ticket_number,
 			customer_id::text, assigned_operator_id::text, status, joined_at, called_at`,
-			uuid.NewString(), branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
+			ticketID, branchID, serviceID, requestedQueueID, date, fmt.Sprint(next), input.CustomerID, string(rawAnswers)).Row().Scan(
 			&ticket.ID, &ticket.BranchID, &ticket.ServiceID, &ticket.BusinessDate, &ticket.TicketNumber,
 			&ticket.CustomerID, &ticket.AssignedOperatorID, &ticket.Status, &ticket.JoinedAt, &ticket.CalledAt)
 		if err != nil {
@@ -191,9 +271,11 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		if err := writeTicketEvent(tx, ticket.ID, "", "WAITING", input.CustomerID); err != nil {
 			return err
 		}
-		for _, document := range input.documents {
-			if err := tx.Exec(`INSERT INTO ticket_documents (id, ticket_id, file_name, media_type, content)
-				VALUES (?, ?, ?, ?, ?)`, uuid.NewString(), ticket.ID, document.fileName, document.mediaType, document.content).Error; err != nil {
+		for _, document := range documents {
+			if err := tx.Exec(`INSERT INTO ticket_documents
+				(id, ticket_id, uploaded_by, file_name, media_type, byte_size, sha256, storage_object_key)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, document.id, ticket.ID, input.CustomerID,
+				document.fileName, document.mediaType, document.byteSize, document.sha256, document.objectKey).Error; err != nil {
 				return fmt.Errorf("save ticket document: %w", err)
 			}
 		}

@@ -8,7 +8,7 @@ A queue can temporarily pause new joins. Paused queues show the reason when one 
 
 Queue joining remains a typed server-function request to the existing API. The UI disables the action while the request is pending, redirects to the assigned ticket after success, and shows an API conflict if a second browser or concurrent request already created an active ticket. The active-ticket query is refreshed when the customer revisits the join page so terminal tickets are not treated as active indefinitely.
 
-The optional demo catalog requires supporting documents for Account Opening and Personal Loan Application. Customers can select up to five PDF, PNG, or JPG files of up to 10 MiB each and preview selected images before joining. The ticket, request answers, and files save together. If an upload fails, the customer stays on the form and can retry with their selections. Use synthetic documents in the demo catalog.
+The optional demo catalog requires supporting documents for Account Opening and Personal Loan Application. Customers can select up to five PDF, PNG, or JPG files of up to 10 MiB each and preview selected images before joining. New file bytes are stored in a private Cloud Storage bucket; the ticket and document metadata are committed in PostgreSQL. If ticket creation fails after upload, Quevo removes the new objects so the customer can retry with their selections. Existing database-stored documents remain readable. Use synthetic documents in the demo catalog.
 
 Customers can preview or download their files from the ticket page. The assigned operator can view them while handling the ticket. Files are also available through the API to managers of the ticket's branch.
 

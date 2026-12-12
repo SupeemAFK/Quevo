@@ -27,6 +27,7 @@ jobs:
       GCP_REGION: ${{ vars.GCP_REGION }}
       WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
       WIF_SERVICE_ACCOUNT: ${{ vars.WIF_SERVICE_ACCOUNT }}
+      TICKET_DOCUMENTS_BUCKET: ${{ vars.TICKET_DOCUMENTS_BUCKET }}
       API_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/quevo/api
       WEB_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/quevo/web
 
@@ -59,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in GCP_PROJECT_ID GCP_REGION WIF_PROVIDER WIF_SERVICE_ACCOUNT; do
+          for name in GCP_PROJECT_ID GCP_REGION WIF_PROVIDER WIF_SERVICE_ACCOUNT TICKET_DOCUMENTS_BUCKET; do
             if [[ -z "${!name}" ]]; then
               echo "Missing GitHub environment variable: $name" >&2
               exit 1
@@ -182,9 +183,14 @@ jobs:
           gcloud run services update quevo-api \
             --image "$API_IMAGE_DIGEST" \
             --revision-suffix "$revision_suffix" \
+            --update-env-vars "TICKET_DOCUMENTS_BUCKET=${TICKET_DOCUMENTS_BUCKET}" \
             --project "$GCP_PROJECT_ID" \
             --region "$GCP_REGION" \
             --quiet
+          gcloud run services describe quevo-api \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format=json \
+            | jq -e --arg bucket "$TICKET_DOCUMENTS_BUCKET" \
+              '.spec.template.spec.containers[0].env[] | select(.name == "TICKET_DOCUMENTS_BUCKET" and .value == $bucket)' >/dev/null
           gcloud run services update quevo-web \
             --image "$WEB_IMAGE_DIGEST" \
             --revision-suffix "$revision_suffix" \

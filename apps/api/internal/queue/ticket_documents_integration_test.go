@@ -3,23 +3,81 @@
 package queue
 
 import (
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"sync"
 	"testing"
 
 	"example.com/quevo/apps/api/internal/platform/database"
+	"example.com/quevo/apps/api/internal/platform/objectstorage"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
+
+type memoryDocumentStore struct {
+	mu      sync.Mutex
+	objects map[string][]byte
+	failPut bool
+}
+
+func newMemoryDocumentStore() *memoryDocumentStore {
+	return &memoryDocumentStore{objects: make(map[string][]byte)}
+}
+
+func (s *memoryDocumentStore) Put(_ context.Context, key, _ string, content io.Reader) (objectstorage.ObjectMetadata, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.failPut {
+		return objectstorage.ObjectMetadata{}, errors.New("simulated object storage failure")
+	}
+	data, err := io.ReadAll(io.LimitReader(content, objectstorage.MaxTicketDocumentBytes+1))
+	if err != nil {
+		return objectstorage.ObjectMetadata{}, err
+	}
+	if len(data) == 0 || len(data) > objectstorage.MaxTicketDocumentBytes {
+		return objectstorage.ObjectMetadata{}, errors.New("invalid object size")
+	}
+	s.objects[key] = data
+	digest := sha256.Sum256(data)
+	return objectstorage.ObjectMetadata{Size: int64(len(data)), SHA256: fmt.Sprintf("%x", digest)}, nil
+}
+
+func (s *memoryDocumentStore) Get(_ context.Context, key string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	content, exists := s.objects[key]
+	if !exists {
+		return nil, errors.New("object not found")
+	}
+	return append([]byte(nil), content...), nil
+}
+
+func (s *memoryDocumentStore) Delete(_ context.Context, key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.objects, key)
+	return nil
+}
+
+func (s *memoryDocumentStore) Close() error { return nil }
+
+func (s *memoryDocumentStore) count() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return len(s.objects)
+}
 
 func TestRequiredDocumentsJoinAtomically(t *testing.T) {
 	ctx, db, sqlDB := newSeededPostgresDB(t)
 	if err := database.SeedDemoBankCatalog(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	repo := NewRepository(db)
+	store := newMemoryDocumentStore()
+	repo := NewRepositoryWithDocumentStore(db, store)
 	input := JoinQueueInput{
 		CustomerID: database.DemoCustomerID,
 		BranchID:   database.DemoBranchID,
@@ -32,13 +90,29 @@ func TestRequiredDocumentsJoinAtomically(t *testing.T) {
 	if _, err := repo.JoinQueue(ctx, input); !errors.Is(err, errDocumentsRequired) {
 		t.Fatalf("join without documents: %v", err)
 	}
-	// Invalid storage data simulates a write failure after the ticket and event
-	// have been created inside the transaction.
-	input.documents = []ticketDocumentUpload{{fileName: "demo.pdf", mediaType: "application/pdf"}}
-	if _, err := repo.JoinQueue(ctx, input); err == nil {
-		t.Fatal("join succeeded despite a document storage failure")
+	input.documents = []ticketDocumentUpload{{fileName: "demo.pdf", mediaType: "application/pdf", content: []byte("%PDF-1.7\n")}}
+	store.failPut = true
+	if _, err := repo.JoinQueue(ctx, input); !errors.Is(err, ErrDocumentStorageUnavailable) {
+		t.Fatalf("storage failure should be reported as unavailable: %v", err)
 	}
-	input.documents[0].content = []byte("%PDF-1.7\n")
+	store.failPut = false
+	// Force a database failure after the object upload. The ticket transaction
+	// must roll back and the uploaded object must be compensated.
+	mustReplayExec(t, ctx, sqlDB, `CREATE FUNCTION reject_ticket_document_insert() RETURNS trigger
+		LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'simulated database insert failure'; END $$;
+		CREATE TRIGGER reject_ticket_document_insert BEFORE INSERT ON ticket_documents
+		FOR EACH ROW EXECUTE FUNCTION reject_ticket_document_insert()`)
+	if _, err := repo.JoinQueue(ctx, input); err == nil {
+		t.Fatal("join succeeded despite a database document metadata failure")
+	}
+	if store.count() != 0 {
+		t.Fatalf("uploaded object was not cleaned after database rollback: %d objects", store.count())
+	}
+	var ticketCount int
+	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM tickets WHERE customer_id = $1`, input.CustomerID).Scan(&ticketCount); err != nil || ticketCount != 0 {
+		t.Fatalf("ticket transaction did not roll back: count=%d, err=%v", ticketCount, err)
+	}
+	mustReplayExec(t, ctx, sqlDB, `DROP TRIGGER reject_ticket_document_insert ON ticket_documents; DROP FUNCTION reject_ticket_document_insert()`)
 	ticket, err := repo.JoinQueue(ctx, input)
 	if err != nil || ticket.TicketNumber != "1" || len(ticket.RequestAnswers) != 2 {
 		t.Fatalf("join after retry: %+v, %v", ticket, err)
@@ -70,6 +144,13 @@ func TestRequiredDocumentsJoinAtomically(t *testing.T) {
 	if err != nil || string(document.Content) != "%PDF-1.7\n" {
 		t.Fatalf("assigned operator document: %+v, %v", document, err)
 	}
+	if store.count() != 1 || document.StorageObjectKey.String == "" {
+		t.Fatalf("new document should be stored as a private object: key=%q objects=%d", document.StorageObjectKey.String, store.count())
+	}
+	var contentIsNull bool
+	if err := sqlDB.QueryRowContext(ctx, `SELECT content IS NULL FROM ticket_documents WHERE id = $1`, items[0].ID).Scan(&contentIsNull); err != nil || !contentIsNull {
+		t.Fatalf("new document content should not be stored in PostgreSQL: null=%v err=%v", contentIsNull, err)
+	}
 }
 
 func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
@@ -77,7 +158,8 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 	if err := database.SeedDemoBankCatalog(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	repo := NewRepository(db)
+	store := newMemoryDocumentStore()
+	repo := NewRepositoryWithDocumentStore(db, store)
 	general := JoinQueueInput{BranchID: database.DemoBranchID, ServiceID: database.DemoServiceID, CustomerID: database.DemoCustomerID}
 	existingTicket, err := repo.JoinQueue(ctx, general)
 	if err != nil {
@@ -102,7 +184,7 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 		);
 		CREATE INDEX ticket_documents_ticket_idx ON ticket_documents (ticket_id, created_at, id);
-		DELETE FROM schema_migrations WHERE version IN ('000013_ticket_documents', '000014_queue_document_policy')`)
+		DELETE FROM schema_migrations WHERE version IN ('000013_ticket_documents', '000014_queue_document_policy', '000015_ticket_document_object_storage')`)
 	const accountID = "10000000-0000-4000-8000-000000000010"
 	const customGuidance = "Bring the document listed in your appointment confirmation."
 	const optionalGuidance = "Attach a document if you have one."
@@ -157,13 +239,22 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 	}
 	var uploader, digest string
 	var size int
-	err = sqlDB.QueryRowContext(ctx, `SELECT uploaded_by::text, byte_size, sha256 FROM ticket_documents WHERE ticket_id = $1`, newTicket.ID).
-		Scan(&uploader, &size, &digest)
+	var objectKey string
+	var contentIsNull bool
+	err = sqlDB.QueryRowContext(ctx, `SELECT uploaded_by::text, byte_size, sha256, storage_object_key, content IS NULL FROM ticket_documents WHERE ticket_id = $1`, newTicket.ID).
+		Scan(&uploader, &size, &digest, &objectKey, &contentIsNull)
 	if err != nil || uploader != account.CustomerID || size != len(newBytes) || digest != fmt.Sprintf("%x", sha256.Sum256(newBytes)) {
 		t.Fatalf("new document metadata: uploader=%q, size=%d, digest=%q, err=%v", uploader, size, digest, err)
 	}
+	if objectKey == "" || !contentIsNull || store.count() != 1 {
+		t.Fatalf("new UAT-schema document should use object storage: key=%q contentIsNull=%v objects=%d", objectKey, contentIsNull, store.count())
+	}
+	if err := store.Delete(ctx, objectKey); err != nil {
+		t.Fatal(err)
+	}
+	mustReplayExec(t, ctx, sqlDB, `DELETE FROM ticket_documents WHERE ticket_id = $1`, newTicket.ID)
 
-	for _, migration := range []string{"000014_queue_document_policy", "000013_ticket_documents"} {
+	for _, migration := range []string{"000015_ticket_document_object_storage", "000014_queue_document_policy", "000013_ticket_documents"} {
 		script, err := os.ReadFile("../platform/database/migrations/" + migration + ".down.sql")
 		if err != nil {
 			t.Fatal(err)
@@ -171,7 +262,7 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 		mustReplayExec(t, ctx, sqlDB, string(script))
 	}
 	var count int
-	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM ticket_documents`).Scan(&count); err != nil || count != 2 {
+	if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM ticket_documents`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("documents retained on legacy rollback: count=%d, err=%v", count, err)
 	}
 }

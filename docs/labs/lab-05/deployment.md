@@ -24,6 +24,7 @@ Commit example files with placeholders or local endpoints. Keep real values in i
 | --- | --- | --- | --- | --- |
 | `PORT` | API and production web server | HTTP listen port | No | API defaults to `8080`. The local web dev script uses `3000`. Use the runtime port supplied for each deployed service. |
 | `DATABASE_URL` | API, migrate, seed | PostgreSQL connection URL. Required for database-backed workflows. | Yes | Locally, construct it from the Compose database settings. On GCP, supply the Cloud SQL connection URL from Secret Manager. |
+| `TICKET_DOCUMENTS_BUCKET` | API | Private bucket for ticket file bytes; leave empty to disable uploads | No | Set the bucket name only in each GitHub deployment environment. `uat` uses `quevo-uat-documents`; `prod` uses `quevo-prod-documents`. See [document storage](../../document-storage.md). |
 | `DB_MAX_IDLE_CONNS` | API, migrate, seed | Maximum idle connections in the database pool | No | API default `5` or an environment override. |
 | `DB_MAX_OPEN_CONNS` | API, migrate, seed | Maximum open connections in the database pool | No | API default `10` or an environment override. |
 | `DB_CONN_MAX_LIFETIME` | API, migrate, seed | Maximum time a pooled connection can be reused | No | API default `30m` or an environment override. |
