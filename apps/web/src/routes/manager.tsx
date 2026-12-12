@@ -12,6 +12,13 @@ import { ManagerServiceRequestForm } from '@/components/manager-service-request-
 import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
 import { ManagerTicketHistory } from '@/components/ticket-history'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getCurrentUser } from '@/lib/auth'
 import {
   assignableOperatorsOptions,
@@ -120,18 +127,18 @@ function ManagerPage() {
           {branches.data && branches.data.length > 1 ? (
             <label className="grid gap-1.5 text-sm font-medium" htmlFor="manager-branch">
               Branch
-              <select
-                className="min-h-11 min-w-56 rounded-md border border-input bg-card px-3 text-sm"
-                id="manager-branch"
-                onChange={(event) => setSelectedBranchID(event.target.value)}
-                value={branchID}
-              >
-                {branches.data.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </option>
-                ))}
-              </select>
+              <Select onValueChange={setSelectedBranchID} value={branchID}>
+                <SelectTrigger className="min-w-56" id="manager-branch">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.data.map((branch) => (
+                    <SelectItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           ) : selectedBranch ? (
             <p className="text-sm text-muted-foreground">{selectedBranch.name}</p>

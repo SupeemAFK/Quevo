@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { getServiceFeedback, type ManagedService } from '@/lib/manager'
 import { FeedbackMessage, LoadingMessage } from './feedback-message'
 import { Button } from './ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select'
 
 export function ManagerServiceFeedback({
   managerId,
@@ -30,19 +31,23 @@ export function ManagerServiceFeedback({
       </h2>
       {serviceId ? (
         <>
-          <label className="grid max-w-sm gap-1 text-sm font-medium">
+          <label
+            className="grid max-w-sm gap-1 text-sm font-medium"
+            htmlFor="manager-feedback-service"
+          >
             Feedback service
-            <select
-              className="min-h-11 rounded-md border border-input bg-card px-3"
-              value={serviceId}
-              onChange={(event) => setSelectedId(event.target.value)}
-            >
-              {services.map((service) => (
-                <option key={service.id} value={service.id}>
-                  {service.name}
-                </option>
-              ))}
-            </select>
+            <Select value={serviceId} onValueChange={setSelectedId}>
+              <SelectTrigger id="manager-feedback-service">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {services.map((service) => (
+                  <SelectItem key={service.id} value={service.id}>
+                    {service.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </label>
           {feedback.isPending ? <LoadingMessage>Loading service feedback…</LoadingMessage> : null}
           {feedback.isError ? (

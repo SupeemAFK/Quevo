@@ -3,6 +3,13 @@ import { useState } from 'react'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { ticketStatusLabel } from '@/components/ticket-status'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getHistoryTickets, getTicketHistory } from '@/lib/manager'
 
 const pageSize = 20
@@ -135,21 +142,24 @@ export function ManagerTicketHistory({
       {open && tickets.data ? (
         <>
           {tickets.data.items.length ? (
-            <label className="grid max-w-xl gap-1.5 text-sm font-medium">
+            <label
+              className="grid max-w-xl gap-1.5 text-sm font-medium"
+              htmlFor="ticket-history-selection"
+            >
               Ticket to review
-              <select
-                className="min-h-11 min-w-0 rounded-md border border-input bg-card px-3"
-                onChange={(event) => setTicketId(event.target.value)}
-                value={selectedTicket?.id ?? ''}
-              >
-                <option value="">Select a ticket</option>
-                {tickets.data.items.map((ticket) => (
-                  <option key={ticket.id} value={ticket.id}>
-                    {ticket.ticketNumber} · {ticket.serviceName} · {ticket.queueName} ·{' '}
-                    {ticket.businessDate}
-                  </option>
-                ))}
-              </select>
+              <Select onValueChange={setTicketId} value={selectedTicket?.id ?? ''}>
+                <SelectTrigger className="min-w-0" id="ticket-history-selection">
+                  <SelectValue placeholder="Select a ticket" />
+                </SelectTrigger>
+                <SelectContent>
+                  {tickets.data.items.map((ticket) => (
+                    <SelectItem key={ticket.id} value={ticket.id}>
+                      {ticket.ticketNumber} · {ticket.serviceName} · {ticket.queueName} ·{' '}
+                      {ticket.businessDate}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           ) : (
             <p className="text-sm text-muted-foreground">No tickets on this page.</p>

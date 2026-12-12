@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { chooseOption } from './select-option'
 
 const customerPassword = process.env.QUEVO_E2E_CUSTOMER_PASSWORD!
 
@@ -308,7 +309,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await operator.getByRole('button', { name: 'Transfer ticket' }).click()
   const transferDialog = operator.getByRole('dialog', { name: 'Transfer ticket' })
   await expect(transferDialog).toBeVisible()
-  await transferDialog.getByLabel('Available operator').selectOption({ label: 'Handoff Operator' })
+  await chooseOption(operator, transferDialog.getByLabel('Available operator'), 'Handoff Operator')
   await transferDialog.getByRole('button', { name: 'Transfer ticket' }).click()
   await expect(operator.getByRole('status')).toHaveText('Ticket 5 transferred to Handoff Operator.')
   await expect(operator.getByTestId('operator-current-ticket')).toHaveCount(0)

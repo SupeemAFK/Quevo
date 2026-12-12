@@ -2,6 +2,13 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getServiceSummary, type ManagedService } from '@/lib/manager'
 
 export function ManagerServiceSummary({
@@ -36,19 +43,20 @@ export function ManagerServiceSummary({
       {serviceId ? (
         <>
           <div className="flex flex-wrap gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">
+            <label className="grid gap-1.5 text-sm font-medium" htmlFor="manager-summary-service">
               Summary service
-              <select
-                className="min-h-11 rounded-md border border-input bg-card px-3"
-                onChange={(event) => setSelectedId(event.target.value)}
-                value={serviceId}
-              >
-                {services.map((service) => (
-                  <option key={service.id} value={service.id}>
-                    {service.name}
-                  </option>
-                ))}
-              </select>
+              <Select onValueChange={setSelectedId} value={serviceId}>
+                <SelectTrigger id="manager-summary-service">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {services.map((service) => (
+                    <SelectItem key={service.id} value={service.id}>
+                      {service.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             <label className="grid gap-1.5 text-sm font-medium">
               Start date (UTC)
