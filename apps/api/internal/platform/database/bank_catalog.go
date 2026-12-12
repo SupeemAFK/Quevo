@@ -36,9 +36,9 @@ func SeedDemoBankCatalog(ctx context.Context, db *gorm.DB) error {
 		}
 
 		for _, service := range services {
-			result := tx.Exec(`INSERT INTO services (id, branch_id, name, service_request_fields, document_guidance)
-				VALUES (?, ?, ?, ?::jsonb, ?) ON CONFLICT DO NOTHING`, service.ID, DemoBranchID, service.Name,
-				string(service.Fields), service.DocumentGuidance)
+			result := tx.Exec(`INSERT INTO services (id, branch_id, name, service_request_fields, document_guidance, join_documents_required)
+				VALUES (?, ?, ?, ?::jsonb, ?, ?) ON CONFLICT DO NOTHING`, service.ID, DemoBranchID, service.Name,
+				string(service.Fields), service.DocumentGuidance, service.DocumentGuidance != "")
 			if result.Error != nil {
 				return fmt.Errorf("seed demo service %s: %w", service.Name, result.Error)
 			}

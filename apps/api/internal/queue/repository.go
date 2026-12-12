@@ -50,7 +50,8 @@ func (r *Repository) ListAvailableServices(ctx context.Context, branchID string)
 	var services []AvailableService
 	query := r.db.WithContext(ctx).
 		Table("services AS s").
-		Select("s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name, s.service_request_fields, s.document_guidance").
+		Select(`s.id::text AS id, s.branch_id::text AS branch_id, b.name AS branch_name, s.name, s.service_request_fields,
+			CASE WHEN s.join_documents_required THEN s.document_guidance ELSE '' END AS document_guidance`).
 		Joins("JOIN branches AS b ON b.id = s.branch_id").
 		Where("s.active = ? AND EXISTS (SELECT 1 FROM service_queues AS q WHERE q.service_id = s.id AND q.branch_id = s.branch_id AND q.active = ?)", true, true)
 	if branchID != "" {
@@ -109,14 +110,14 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		var branchID, serviceID string
 		var branchBusinessDate time.Time
 		var rawFields []byte
-		var documentGuidance string
+		var documentsRequired bool
 		err := tx.Raw(`SELECT q.branch_id::text, u.role, s.active, q.active, b.name, s.name, q.service_id::text, q.name,
-			(now() AT TIME ZONE b.timezone)::date, s.service_request_fields, s.document_guidance, `+queuePausedSQL+`
+			(now() AT TIME ZONE b.timezone)::date, s.service_request_fields, s.join_documents_required, `+queuePausedSQL+`
 			FROM service_queues q
 			JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 			JOIN branches b ON b.id = q.branch_id CROSS JOIN users u
 			WHERE q.id = ? AND q.branch_id = ? AND u.id = ? FOR SHARE OF s, q`, requestedQueueID, input.BranchID, input.CustomerID).
-			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate, &rawFields, &documentGuidance, &paused)
+			Row().Scan(&branchID, &role, &serviceActive, &queueActive, &branchName, &serviceName, &serviceID, &queueName, &branchBusinessDate, &rawFields, &documentsRequired, &paused)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrServiceUnavailable
 		}
@@ -135,10 +136,10 @@ func (r *Repository) JoinQueue(ctx context.Context, input JoinQueueInput) (Ticke
 		if paused {
 			return ErrQueuePaused
 		}
-		if documentGuidance != "" && len(input.documents) == 0 {
+		if documentsRequired && len(input.documents) == 0 {
 			return errDocumentsRequired
 		}
-		if documentGuidance == "" && len(input.documents) > 0 {
+		if !documentsRequired && len(input.documents) > 0 {
 			return errDocumentsDisabled
 		}
 		var fields []ServiceRequestField
