@@ -155,15 +155,10 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(secondDevice.getByText('Waiting', { exact: true })).toBeVisible()
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-waiting')
 
-  await expect(
-    page.getByRole('group', { name: 'Active service' }).getByText('General Service'),
-  ).toBeVisible()
-  await selectGeneralService(page)
-  await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
-  await expectMinimumTouchTarget(page.getByRole('button', { name: 'Join queue' }))
-  await expect(page.getByRole('alert')).toHaveText(
-    'You already have an active ticket for this service today.',
+  await expect(page.getByRole('status')).toHaveText(
+    'Your active ticket must be completed, skipped, cancelled, or marked as a no-show before you can join another service.',
   )
+  await expect(page.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   const recoveredTicketLink = page.getByRole('link', {
     name: /View ticket 1 \(General Service at Quevo Demo Branch\)/,
   })

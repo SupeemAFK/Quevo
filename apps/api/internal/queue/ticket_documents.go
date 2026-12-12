@@ -65,7 +65,7 @@ type storedTicketDocument struct {
 }
 
 // @Summary Join a queue with supporting documents
-// @Description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. If ticket creation fails, uploaded objects are removed.
+// @Description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
 // @ID postCustomerTicketWithDocuments
 // @Tags tickets
 // @Accept mpfd

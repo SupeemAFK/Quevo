@@ -61,6 +61,7 @@ export function CustomerServiceSelection({
   const singleService = services.length === 1 ? services[0] : undefined
   const selectedService =
     services.find((service) => service.id === selectedServiceID) ?? singleService
+  const hasActiveTicket = activeTickets.length > 0
   const selectedQueue: QueueOption | undefined =
     selectedService?.queues.find((queue) => queue.id === selectedQueueID) ??
     selectedService?.queues.find((queue) => !queue.paused)
@@ -71,7 +72,7 @@ export function CustomerServiceSelection({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (joining || joinStartedRef.current) return
+    if (joining || hasActiveTicket || joinStartedRef.current) return
     if (!selectedService || !selectedQueue) {
       setSelectionError(
         selectedService
@@ -211,6 +212,14 @@ export function CustomerServiceSelection({
           </section>
         ) : null}
 
+        {hasActiveTicket ? (
+          <p className="border-l-2 border-border pl-3 text-sm text-muted-foreground" role="status">
+            {activeTickets.length === 1
+              ? 'Your active ticket must be completed, skipped, cancelled, or marked as a no-show before you can join another service.'
+              : 'Your active tickets must be completed, skipped, cancelled, or marked as no-shows before you can join another service.'}
+          </p>
+        ) : null}
+
         <form className="space-y-6" onSubmit={submit}>
           {services.length === 0 ? (
             <section aria-labelledby="services-empty-heading" className="border-y py-5">
@@ -240,7 +249,10 @@ export function CustomerServiceSelection({
               </p>
             </fieldset>
           ) : (
-            <fieldset className="space-y-2" disabled={joining}>
+            <fieldset
+              className="space-y-2 disabled:opacity-60"
+              disabled={joining || hasActiveTicket}
+            >
               <legend className="mb-3 text-base font-semibold">Choose a service</legend>
               <div className="grid gap-2">
                 {services.map((service) => {
@@ -298,7 +310,10 @@ export function CustomerServiceSelection({
           )}
 
           {selectedService?.queues && selectedService.queues.length > 1 ? (
-            <fieldset className="space-y-2" disabled={joining}>
+            <fieldset
+              className="space-y-2 disabled:opacity-60"
+              disabled={joining || hasActiveTicket}
+            >
               <legend className="mb-3 text-base font-semibold">Choose a queue</legend>
               <div className="grid gap-2">
                 {selectedService.queues.map((queue) => {
@@ -365,7 +380,10 @@ export function CustomerServiceSelection({
           ) : null}
 
           {selectedService?.requestFields?.length ? (
-            <fieldset className="space-y-4 border-y py-4" disabled={joining}>
+            <fieldset
+              className="space-y-4 border-y py-4 disabled:opacity-60"
+              disabled={joining || hasActiveTicket}
+            >
               <legend className="px-1 font-semibold">Request details</legend>
               <p className="text-sm text-muted-foreground" id="request-privacy">
                 Keep your answers brief. Leave out account or card numbers, PINs, identity numbers,
@@ -402,7 +420,7 @@ export function CustomerServiceSelection({
                           aria-required={field.required}
                           aria-invalid={!!error}
                           aria-describedby={props['aria-describedby']}
-                          disabled={joining}
+                          disabled={joining || hasActiveTicket}
                           id={field.id}
                         >
                           <SelectValue placeholder="Choose an option" />
@@ -441,7 +459,7 @@ export function CustomerServiceSelection({
             <SupportingDocumentPicker
               key={selectedService.id}
               guidance={selectedService.documentGuidance}
-              disabled={joining}
+              disabled={joining || hasActiveTicket}
               buttonRef={supportingDocumentsButtonRef}
             />
           ) : null}
@@ -455,7 +473,7 @@ export function CustomerServiceSelection({
           ) : null}
           <Button
             className="min-h-12 w-full px-5 sm:w-auto"
-            disabled={joining || !selectedQueue || selectedQueue.paused}
+            disabled={joining || hasActiveTicket || !selectedQueue || selectedQueue.paused}
             type="submit"
           >
             {joining ? 'Joining queue…' : 'Join queue'}

@@ -77,5 +77,13 @@ test('banking services require documents, preview images, and preserve uploads o
     } finally {
       await guest.close()
     }
+
+    // A customer may hold only one active ticket at a time. End this scenario
+    // through the customer UI before selecting a different service below.
+    await page.getByRole('button', { name: 'Leave queue' }).click()
+    const cancelDialog = page.getByRole('dialog', { name: 'Leave this queue?' })
+    await expect(cancelDialog).toBeVisible()
+    await cancelDialog.getByRole('button', { name: 'Cancel ticket' }).click()
+    await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
   }
 })

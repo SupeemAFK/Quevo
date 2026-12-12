@@ -75,7 +75,7 @@ export interface paths {
         put?: never;
         /**
          * Join a service queue
-         * @description Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
+         * @description Creates a WAITING ticket and allocates its number using the branch-local business date. A customer may have only one active ticket across Quevo. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
          */
         post: operations["postCustomerTicket"];
         delete?: never;
@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Join a queue with supporting documents
-         * @description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. If ticket creation fails, uploaded objects are removed.
+         * @description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
          */
         post: operations["postCustomerTicketWithDocuments"];
         delete?: never;
@@ -1055,7 +1055,7 @@ export interface components {
         "queue.QueueErrorResponse": {
             /** @example active_ticket_exists */
             code: string;
-            /** @example You already have an active ticket for this service today */
+            /** @example You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service. */
             message: string;
             /** @example 0e85b5d4-fdda-48fd-a026-45128b73afc3 */
             requestId: string;

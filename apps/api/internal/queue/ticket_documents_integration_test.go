@@ -328,8 +328,12 @@ func TestTicketDocumentsMigrateLegacyUATSchema(t *testing.T) {
 	if _, err := repo.CancelCustomerTicket(ctx, general.CustomerID, existingTicket.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.JoinQueue(ctx, general); err != nil {
+	optionalTicket, err := repo.JoinQueue(ctx, general)
+	if err != nil {
 		t.Fatalf("join service with legacy optional guidance: %v", err)
+	}
+	if _, err := repo.CancelCustomerTicket(ctx, general.CustomerID, optionalTicket.ID); err != nil {
+		t.Fatalf("cancel legacy optional-guidance ticket before testing another service: %v", err)
 	}
 	account := JoinQueueInput{
 		BranchID:   general.BranchID,

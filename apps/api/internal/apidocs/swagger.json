@@ -639,7 +639,7 @@
                         "type": "string"
                     },
                     "message": {
-                        "example": "You already have an active ticket for this service today",
+                        "example": "You already have an active ticket. Wait until it is completed, skipped, cancelled, or marked as a no-show before joining another service.",
                         "type": "string"
                     },
                     "requestId": {
@@ -1511,7 +1511,7 @@
         },
         "/branches/{branchId}/services/{serviceId}/tickets": {
             "post": {
-                "description": "Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.",
+                "description": "Creates a WAITING ticket and allocates its number using the branch-local business date. A customer may have only one active ticket across Quevo. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.",
                 "operationId": "postCustomerTicket",
                 "parameters": [
                     {
@@ -1642,7 +1642,7 @@
         },
         "/branches/{branchId}/services/{serviceId}/tickets/with-documents": {
             "post": {
-                "description": "Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. If ticket creation fails, uploaded objects are removed.",
+                "description": "Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.",
                 "operationId": "postCustomerTicketWithDocuments",
                 "parameters": [
                     {
