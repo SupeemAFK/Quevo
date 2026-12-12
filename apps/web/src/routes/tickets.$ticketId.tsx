@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { ArrowLeft, RefreshCw, Ticket } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { CustomerTicketDetails } from '@/components/customer-ticket-details'
 import { CustomerTicketFeedback } from '@/components/customer-ticket-feedback'
@@ -17,6 +17,7 @@ import {
   customerTicketOptions,
 } from '@/lib/customer-queue'
 import { usePageActivity } from '@/lib/use-page-activity'
+import { useQueueUpdates } from '@/lib/use-queue-updates'
 
 export const Route = createFileRoute('/tickets/$ticketId')({
   component: CustomerTicketPage,
@@ -40,6 +41,13 @@ function CustomerTicketPage() {
     ...automaticRefreshOptions(pageActive),
   })
   const queryClient = useQueryClient()
+  const refreshQueueState = useCallback(() => {
+    void queryClient.invalidateQueries({
+      queryKey: customerTicketOptions(user.id, ticketId).queryKey,
+    })
+    void queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
+  }, [queryClient, ticketId, user.id])
+  useQueueUpdates(pageActive, refreshQueueState)
   const cancelMutation = useMutation({
     mutationFn: (id: string) => cancelCustomerTicket({ data: id }),
     onSuccess: async (cancelled) => {

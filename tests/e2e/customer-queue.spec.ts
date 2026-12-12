@@ -47,6 +47,11 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await manager.getByLabel('Password').fill(process.env.QUEVO_E2E_MANAGER_PASSWORD!)
   await manager.getByRole('button', { name: 'Sign in' }).click()
   await manager.waitForURL((url) => url.pathname === '/')
+  const managerEventStreamStatus = await manager.evaluate(async () => {
+    const response = await fetch('/api/events/queue')
+    return response.status
+  })
+  expect(managerEventStreamStatus).toBe(403)
   await manager.goto('/manager')
   await expect(manager.getByRole('heading', { name: 'Branch setup' })).toBeVisible()
   await expect(manager.getByRole('heading', { name: 'Service catalog' })).toBeVisible()
@@ -79,10 +84,16 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await secondDevice.getByLabel('Password').fill(customerPassword)
   await secondDevice.getByRole('button', { name: 'Sign in' }).click()
   await secondDevice.getByRole('link', { name: 'Open your queue' }).click()
-  await expect(secondDevice.getByText('General Service')).toBeVisible()
+  await expect(
+    secondDevice.getByRole('group', { name: 'Active service' }).getByText('General Service'),
+  ).toBeVisible()
   await selectGeneralService(secondDevice)
   await expect(secondDevice.getByRole('button', { name: 'Join queue' })).toBeEnabled()
+  const customerUpdateStream = secondDevice.waitForResponse(
+    (response) => response.url().endsWith('/api/events/queue') && response.status() === 200,
+  )
   await secondDevice.getByRole('button', { name: 'Join queue' }).click()
+  await customerUpdateStream
   await expect(secondDevice.getByRole('heading', { name: 'Your ticket' })).toBeVisible()
   await expect(secondDevice.getByTestId('ticket-number')).toHaveText('1')
   const ticket = secondDevice.getByRole('region', { name: 'Your ticket number' })
@@ -143,7 +154,9 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await expect(secondDevice.getByText('Waiting', { exact: true })).toBeVisible()
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-waiting')
 
-  await expect(page.getByText('General Service')).toBeVisible()
+  await expect(
+    page.getByRole('group', { name: 'Active service' }).getByText('General Service'),
+  ).toBeVisible()
   await selectGeneralService(page)
   await activateWithKeyboard(page, page.getByRole('button', { name: 'Join queue' }))
   await expectMinimumTouchTarget(page.getByRole('button', { name: 'Join queue' }))
@@ -176,6 +189,9 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   const openOperatorQueue = operator.getByRole('link', { name: 'Open operator queue' })
   await expect(openOperatorQueue).toBeVisible()
   await activateWithKeyboard(operator, openOperatorQueue)
+  await operator.waitForResponse(
+    (response) => response.url().endsWith('/api/events/queue') && response.status() === 200,
+  )
   await expect(operator.getByRole('navigation', { name: 'Application' })).toBeVisible()
   await expect(operator.getByRole('link', { name: 'Operator queue' })).toHaveAttribute(
     'aria-current',
@@ -194,7 +210,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Call next' }))
   await expect(operator.getByTestId('operator-current-ticket')).toHaveText('1')
   await expect(operator.getByRole('status')).toHaveText('Ticket 1 called.')
-  await expect(secondDevice.getByText('Called', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await expect(secondDevice.getByText('Called', { exact: true })).toBeVisible({ timeout: 5_000 })
   await expect(secondDevice.getByRole('alert').getByText('Ticket 1 called')).toBeVisible()
   await secondDevice.getByRole('button', { name: 'Dismiss call alert' }).click()
   await expect(secondDevice.getByText('Ticket 1 called', { exact: true })).toHaveCount(0)
@@ -207,7 +223,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await operator.getByText('Ticket status history', { exact: true }).click()
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Start service' }))
   await expect(operator.getByText('In service', { exact: true })).toBeVisible()
-  await expect(secondDevice.getByText('In service', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await expect(secondDevice.getByText('In service', { exact: true })).toBeVisible({ timeout: 5_000 })
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-in-service')
   await expect(operator.getByRole('status')).toHaveText('Service started.')
   await expect(operator.getByRole('button', { name: 'Complete service' })).toBeFocused()
@@ -216,7 +232,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
     operator.getByRole('button', { name: 'Complete service' }),
   )
   await expect(operator.getByText('Service completed.')).toBeVisible()
-  await expect(secondDevice.getByText('Completed', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await expect(secondDevice.getByText('Completed', { exact: true })).toBeVisible({ timeout: 5_000 })
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-completed')
   await expect(operator.getByText('No customers are waiting.')).toBeVisible()
   await expect(operator.getByText('No customers are waiting.')).toBeFocused()
@@ -341,6 +357,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await page.getByRole('button', { name: 'Join queue' }).click()
   await expect(page.getByTestId('ticket-number')).toHaveText('6')
   await expect(page.getByText('Waiting', { exact: true })).toBeVisible()
+  await expect(operator.getByText('Ticket 6', { exact: true })).toBeVisible({ timeout: 5_000 })
 
   const leaveQueue = page.getByRole('button', { name: 'Leave queue' })
   await expectMinimumTouchTarget(leaveQueue)
@@ -352,6 +369,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await cancelDialog.getByRole('button', { name: 'Cancel ticket' }).click()
   await expect(page.getByText('Cancelled', { exact: true })).toBeVisible()
   await expect(page.getByRole('status')).toHaveText('Ticket cancelled.')
+  await expect(operator.getByText('Ticket 6', { exact: true })).toHaveCount(0, { timeout: 5_000 })
   await expect(page.getByRole('button', { name: 'Leave queue' })).toHaveCount(0)
   await captureQueueEvidence(page, 's2-customer-cancellation-persisted')
 
@@ -369,7 +387,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await captureQueueEvidence(operator, 's2-operator-ticket-before-no-show')
   await activateWithKeyboard(operator, operator.getByRole('button', { name: 'Mark no-show' }))
   await expect(operator.getByRole('status')).toHaveText('Ticket marked no-show.')
-  await expect(page.getByText('No-show', { exact: true })).toBeVisible({ timeout: 12_000 })
+  await expect(page.getByText('No-show', { exact: true })).toBeVisible({ timeout: 5_000 })
   await captureQueueEvidence(operator, 's2-operator-ticket-no-show')
   await captureQueueEvidence(page, 's2-customer-no-show-readback')
 

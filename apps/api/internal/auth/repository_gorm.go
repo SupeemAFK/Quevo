@@ -91,7 +91,7 @@ func (r *GORMRepository) RevokeSession(ctx context.Context, tokenHash string, re
 	return r.db.WithContext(ctx).
 		Model(&sessionRecord{}).
 		Where("token_hash = ? AND revoked_at IS NULL", tokenHash).
-		Update("revoked_at", revokedAt).Error
+		Update("revoked_at", gorm.Expr("GREATEST(created_at, ?)", revokedAt)).Error
 }
 
 type userRecord struct {

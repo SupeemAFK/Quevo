@@ -14,7 +14,7 @@ import (
 	"example.com/quevo/apps/api/internal/queue"
 )
 
-func NewRouter(logger *zap.Logger, authService *auth.Service, queueRepository *queue.Repository) *gin.Engine {
+func NewRouter(logger *zap.Logger, authService *auth.Service, queueRepository *queue.Repository, eventHubs ...*queue.QueueUpdateHub) *gin.Engine {
 	gin.SetMode(gin.ReleaseMode)
 	router := gin.New()
 	router.Use(middleware.ZapRequestLogger(logger), middleware.ZapRecovery(logger))
@@ -23,7 +23,7 @@ func NewRouter(logger *zap.Logger, authService *auth.Service, queueRepository *q
 	health.RegisterRoutes(api)
 
 	auth.RegisterRoutes(api, authService)
-	queue.RegisterRoutes(api, authService, queueRepository)
+	queue.RegisterRoutes(api, authService, queueRepository, eventHubs...)
 
 	router.GET("/openapi.json", func(c *gin.Context) {
 		c.Data(http.StatusOK, "application/json; charset=utf-8", apidocs.Spec)
