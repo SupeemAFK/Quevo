@@ -75,6 +75,25 @@ const serviceWithOptionalRequestForm: Service = {
   ],
 }
 
+const serviceWithReservedLookingAnswers: Service = {
+  ...generalService,
+  requestFields: [
+    {
+      id: 'notes',
+      label: 'Additional details',
+      required: false,
+      type: 'short_text',
+    },
+    {
+      id: 'account-type',
+      label: 'Account type',
+      required: true,
+      type: 'single_select',
+      options: ['Everyday account', '__quevo_no_answer__'],
+    },
+  ],
+}
+
 const queuelessService: Service = {
   ...generalService,
   queues: [],
@@ -223,6 +242,37 @@ describe('CustomerServiceSelection', () => {
     expect(onJoin).toHaveBeenCalledWith({
       service: serviceWithOptionalRequestForm,
       queueId: 'q1',
+    })
+  })
+
+  it('preserves real answers that match the internal clear marker text', async () => {
+    const user = userEvent.setup()
+    const onJoin = vi.fn()
+    render(
+      <CustomerServiceSelection
+        activeTickets={[]}
+        error=""
+        joining={false}
+        onJoin={onJoin}
+        services={[serviceWithReservedLookingAnswers]}
+      />,
+    )
+
+    await user.type(
+      screen.getByRole('textbox', { name: 'Additional details (optional)' }),
+      '__quevo_no_answer__',
+    )
+    await user.click(screen.getByRole('combobox', { name: 'Account type (required)' }))
+    await user.click(await screen.findByRole('option', { name: '__quevo_no_answer__' }))
+    await user.click(screen.getByRole('button', { name: 'Join queue' }))
+
+    expect(onJoin).toHaveBeenCalledWith({
+      service: serviceWithReservedLookingAnswers,
+      queueId: 'q1',
+      requestAnswers: {
+        notes: '__quevo_no_answer__',
+        'account-type': '__quevo_no_answer__',
+      },
     })
   })
 

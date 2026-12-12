@@ -31,6 +31,11 @@ type JoinSelection = {
 }
 
 const NO_ANSWER_VALUE = '__quevo_no_answer__'
+const REQUEST_OPTION_VALUE_PREFIX = '__quevo_option_'
+
+function requestOptionValue(index: number) {
+  return `${REQUEST_OPTION_VALUE_PREFIX}${index}__`
+}
 
 type CustomerServiceSelectionProps = {
   services: ServiceOption[]
@@ -86,7 +91,19 @@ export function CustomerServiceSelection({
     const errors: Record<string, string> = {}
     for (const field of selectedService.requestFields ?? []) {
       const submittedValue = String(data.get(field.id) ?? '').trim()
-      const value = submittedValue === NO_ANSWER_VALUE ? '' : submittedValue
+      const options = field.options?.filter(Boolean) ?? []
+      const selectedOptionIndex =
+        field.type === 'single_select'
+          ? options.findIndex((_, index) => submittedValue === requestOptionValue(index))
+          : -1
+      const value =
+        field.type === 'single_select'
+          ? submittedValue === NO_ANSWER_VALUE
+            ? ''
+            : selectedOptionIndex >= 0
+              ? options[selectedOptionIndex]
+              : submittedValue
+          : submittedValue
       const maxLength = field.type === 'long_text' ? 1000 : 200
       if (!value && field.required) {
         errors[field.id] = 'Answer this question to continue.'
@@ -394,8 +411,8 @@ export function CustomerServiceSelection({
                           {!field.required ? (
                             <SelectItem value={NO_ANSWER_VALUE}>No answer</SelectItem>
                           ) : null}
-                          {field.options?.filter(Boolean).map((option) => (
-                            <SelectItem value={option} key={option}>
+                          {field.options?.filter(Boolean).map((option, index) => (
+                            <SelectItem value={requestOptionValue(index)} key={option}>
                               {option}
                             </SelectItem>
                           ))}
