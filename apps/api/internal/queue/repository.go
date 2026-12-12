@@ -15,7 +15,7 @@ import (
 )
 
 var (
-	ErrActiveTicket                = errors.New("customer already has an active ticket in this queue")
+	ErrActiveTicket                = errors.New("customer already has an active ticket")
 	ErrOperatorHasActiveTicket     = errors.New("operator already has an active ticket")
 	ErrQueueUnauthorized           = errors.New("user is not authorized for this queue action")
 	ErrQueuePaused                 = errors.New("queue is not accepting new tickets")
@@ -227,6 +227,13 @@ func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticket
 		return Ticket{}, fmt.Errorf("begin ticket transaction: %w", tx.Error), false
 	}
 	err := func() error {
+		// Serialize joins by customer, independent of branch, service, or queue.
+		// The queue-sequence lock below only serializes ticket numbers and cannot
+		// protect a customer joining two different queues concurrently.
+		if err := tx.Exec(`SELECT pg_advisory_xact_lock(hashtextextended('quevo:active-ticket:' || ?::text, 0))`, input.CustomerID).Error; err != nil {
+			return fmt.Errorf("lock customer active-ticket limit: %w", err)
+		}
+
 		// Resolve the target queue. An empty QueueID selects the service's
 		// compatible main queue (whose ID equals the service ID).
 		requestedQueueID := input.QueueID
@@ -287,19 +294,18 @@ func (r *Repository) joinQueue(ctx context.Context, input JoinQueueInput, ticket
 			dateValue = branchBusinessDate
 		}
 		date := dateValue.Format("2006-01-02")
-		last, err := lockSequence(tx, branchID, serviceID, requestedQueueID, date)
-		if err != nil {
-			return err
-		}
 		var exists bool
-		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM tickets WHERE customer_id = ? AND branch_id = ?
-			AND queue_id = ? AND business_date = ? AND status IN ('WAITING', 'PENDING', 'OPERATING'))`,
-			input.CustomerID, branchID, requestedQueueID, date).Row().Scan(&exists)
+		err = tx.Raw(`SELECT EXISTS (SELECT 1 FROM tickets WHERE customer_id = ?
+			AND status IN ('WAITING', 'PENDING', 'OPERATING'))`, input.CustomerID).Row().Scan(&exists)
 		if err != nil {
-			return fmt.Errorf("check duplicate active ticket: %w", err)
+			return fmt.Errorf("check customer active ticket: %w", err)
 		}
 		if exists {
 			return ErrActiveTicket
+		}
+		last, err := lockSequence(tx, branchID, serviceID, requestedQueueID, date)
+		if err != nil {
+			return err
 		}
 		next := last + 1
 		if err := tx.Exec(`UPDATE queue_sequences SET last_issued = ?

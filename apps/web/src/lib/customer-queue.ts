@@ -80,7 +80,9 @@ export const joinQueue = createServerFn({ method: 'POST' })
 
     if (error?.code === 'queue_paused') throw new Error(error.message)
     if (response.status === 409) {
-      throw new Error('You already have an active ticket for this service today.')
+      throw new Error(
+        'You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.',
+      )
     }
     if (error?.code === 'invalid_request_answers' || error?.code === 'invalid_ticket_documents')
       throw new Error(error.message)

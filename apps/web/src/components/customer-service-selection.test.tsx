@@ -323,7 +323,7 @@ describe('CustomerServiceSelection', () => {
     expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   })
 
-  it('keeps active tickets distinct and links directly to each ticket view', () => {
+  it('keeps active tickets linked and prevents another join until they are terminal', () => {
     render(
       <CustomerServiceSelection
         activeTickets={[activeTicket]}
@@ -342,11 +342,15 @@ describe('CustomerServiceSelection', () => {
         name: 'View ticket 12 (General Service at Demo Branch). Status: Waiting',
       }),
     ).toHaveAttribute('href', '/tickets/ticket-1')
-    expect(screen.getByRole('radio', { name: /General Service.*Demo Branch/ })).toBeEnabled()
-    expect(screen.getByRole('radio', { name: /Passport Service.*City Branch/ })).toBeEnabled()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Wait until it is completed, skipped, or cancelled before joining another service.',
+    )
+    expect(screen.getByRole('radio', { name: /General Service.*Demo Branch/ })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: /Passport Service.*City Branch/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   })
 
-  it('lets the API decide a duplicate join and keeps the active ticket available', async () => {
+  it('keeps the existing ticket available and disables another join', async () => {
     const user = userEvent.setup()
     const onJoin = vi.fn()
     render(
@@ -355,35 +359,29 @@ describe('CustomerServiceSelection', () => {
         error=""
         joining={false}
         onJoin={onJoin}
-        services={[generalService]}
+        services={[generalService, passportService]}
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Join queue' })).toBeEnabled()
     expect(screen.getByRole('link', { name: /View ticket 12/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
-
-    expect(onJoin).toHaveBeenCalledWith({ service: generalService, queueId: 'q1' })
+    expect(onJoin).not.toHaveBeenCalled()
   })
 
-  it('allows joining today while keeping a previous-day ticket available', async () => {
-    const user = userEvent.setup()
-    const onJoin = vi.fn()
+  it('counts an active ticket from a prior business date toward the customer limit', () => {
     render(
       <CustomerServiceSelection
         activeTickets={[previousDayTicket]}
         error=""
         joining={false}
-        onJoin={onJoin}
+        onJoin={vi.fn()}
         services={[generalService]}
       />,
     )
 
     expect(screen.getByRole('link', { name: /View ticket 12/ })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Join queue' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: 'Join queue' }))
-
-    expect(onJoin).toHaveBeenCalledWith({ service: generalService, queueId: 'q1' })
+    expect(screen.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   })
 
   it('guards against rapid duplicate join events before the pending state rerenders', async () => {
@@ -408,7 +406,7 @@ describe('CustomerServiceSelection', () => {
     render(
       <CustomerServiceSelection
         activeTickets={[activeTicket]}
-        error="You already have an active ticket for this service today."
+        error="You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service."
         joining={false}
         onJoin={vi.fn()}
         services={[generalService]}
@@ -416,7 +414,7 @@ describe('CustomerServiceSelection', () => {
     )
 
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'You already have an active ticket for this service today.',
+      'You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.',
     )
     expect(screen.getByRole('link', { name: /View ticket 12/ })).toBeInTheDocument()
   })

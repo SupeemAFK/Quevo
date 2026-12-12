@@ -67,13 +67,13 @@ sequenceDiagram
     participant API as Go API
     participant DB as PostgreSQL
 
-    alt Duplicate active ticket
-        Customer->>Web: Join the same service again
+    alt Customer already has an active ticket
+        Customer->>Web: Try to join any branch, service, or queue
         Web->>API: Submit queue join
-        API->>DB: Check active ticket constraint inside transaction
-        DB-->>API: Reject conflict
+        API->>DB: Lock by customer and check all active tickets
+        DB-->>API: Return existing active ticket conflict
         API-->>Web: 409 active_ticket_exists
-        Web-->>Customer: Show duplicate message and recover existing ticket
+        Web-->>Customer: Keep existing ticket links and block another join
     else Customer requests operator queues
         Customer->>API: GET /operator/queues with customer session
         API-->>Customer: 403 forbidden

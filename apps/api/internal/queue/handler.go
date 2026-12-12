@@ -62,7 +62,7 @@ type TicketResponse struct {
 
 type QueueErrorResponse struct {
 	Code      string `json:"code" binding:"required" example:"active_ticket_exists"`
-	Message   string `json:"message" binding:"required" example:"You already have an active ticket for this service today"`
+	Message   string `json:"message" binding:"required" example:"You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service."`
 	RequestID string `json:"requestId" binding:"required" example:"0e85b5d4-fdda-48fd-a026-45128b73afc3"`
 }
 
@@ -154,7 +154,7 @@ type JoinQueueRequest struct {
 
 // JoinQueue godoc
 // @Summary Join a service queue
-// @Description Creates a WAITING ticket and allocates its number using the branch-local business date. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
+// @Description Creates a WAITING ticket and allocates its number using the branch-local business date. A customer may have only one active ticket across Quevo. An optional queueId selects a specific active queue under the service; the default is the compatible main queue.
 // @Tags tickets
 // @ID postCustomerTicket
 // @Accept json
@@ -243,7 +243,7 @@ func (h Handler) createWaitingTicket(c *gin.Context, req JoinQueueRequest, docum
 		return
 	}
 	if errors.Is(err, ErrActiveTicket) {
-		writeQueueError(c, http.StatusConflict, "active_ticket_exists", "You already have an active ticket for this service today")
+		writeQueueError(c, http.StatusConflict, "active_ticket_exists", "You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.")
 		return
 	}
 	if errors.Is(err, ErrQueueUnauthorized) {
