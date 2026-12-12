@@ -156,7 +156,7 @@ test('customer joins and recovers a ticket; operator serves, skips, and hands of
   await captureQueueEvidence(secondDevice, 's3-customer-ticket-waiting')
 
   await expect(page.getByRole('status')).toHaveText(
-    'You already have an active ticket. Wait until it is completed, skipped, or cancelled before joining another service.',
+    'Your active ticket must be completed, skipped, cancelled, or marked as a no-show before you can join another service.',
   )
   await expect(page.getByRole('button', { name: 'Join queue' })).toBeDisabled()
   const recoveredTicketLink = page.getByRole('link', {
