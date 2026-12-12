@@ -40,7 +40,9 @@ export function SupportingDocumentPicker({
       <p id="document-guidance" className="text-sm text-muted-foreground">
         {guidance}
       </p>
-      <p className="text-sm font-medium">Choose supporting documents</p>
+      <label className="text-sm font-medium" htmlFor="supporting-documents">
+        Choose supporting documents
+      </label>
       <input
         id="supporting-documents"
         ref={inputRef}
