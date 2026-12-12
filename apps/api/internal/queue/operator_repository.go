@@ -111,6 +111,32 @@ func (r *Repository) listOperatorCurrentTicketIDs(ctx context.Context, operatorI
 	return ticketIDs, nil
 }
 
+// operatorCanReceiveQueueUpdate rechecks an operator's current authorization
+// immediately before an SSE hint is written. Queue grants can change while a
+// stream remains open, so the subscription's initial scope is not sufficient.
+func (r *Repository) operatorCanReceiveQueueUpdate(ctx context.Context, operatorID string, notice queueUpdateNotice) (bool, error) {
+	queues, err := r.ListOperatorQueues(ctx, operatorID)
+	if err != nil {
+		return false, err
+	}
+	for _, queue := range queues {
+		if queue.QueueID == notice.QueueID && !queue.AssignedOnly {
+			return true, nil
+		}
+	}
+
+	ticketIDs, err := r.listOperatorCurrentTicketIDs(ctx, operatorID)
+	if err != nil {
+		return false, err
+	}
+	for _, ticketID := range ticketIDs {
+		if ticketID == notice.TicketID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (r *Repository) GetOperatorQueue(ctx context.Context, operatorID, branchID, serviceID string) (OperatorQueueDetail, error) {
 	// Service-level access targets the compatible main queue; use
 	// GetOperatorQueueByQueue for individual queues.

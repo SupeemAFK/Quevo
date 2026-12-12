@@ -20,9 +20,6 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 		t.Fatalf("connect PostgreSQL notification listener: %v", err)
 	}
 	t.Cleanup(func() { _ = listener.Close(context.Background()) })
-	if _, err := listener.Exec(ctx, "LISTEN "+queueUpdatesChannel); err != nil {
-		t.Fatalf("listen for queue updates: %v", err)
-	}
 
 	recipientID := uuid.NewString()
 	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO users (id, role, display_name, email, password_hash)
@@ -50,6 +47,11 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	}); err != nil || !found {
 		t.Fatalf("call next: found %v, err %v", found, err)
 	}
+	// Ignore the JoinQueue and CallNext notifications so the next notification
+	// read is unambiguously the handoff being asserted below.
+	if _, err := listener.Exec(ctx, "LISTEN "+queueUpdatesChannel); err != nil {
+		t.Fatalf("listen for queue updates after setup: %v", err)
+	}
 
 	waitForNotice := func() queueUpdateNotice {
 		t.Helper()
@@ -64,11 +66,6 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 			t.Fatalf("decode queue update notification: %v", err)
 		}
 		return notice
-	}
-
-	statusNotice := waitForNotice()
-	if statusNotice.CustomerID != database.DemoCustomerID || statusNotice.QueueID != database.DemoServiceID || statusNotice.TicketID != ticket.ID {
-		t.Fatalf("status notification = %#v; want customer, queue, and ticket IDs", statusNotice)
 	}
 
 	queues, err := repository.ListOperatorQueues(ctx, recipientID)
@@ -116,12 +113,22 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 		t.Fatalf("assigned-only ticket scope = %v; want only %s", ticketIDs, ticket.ID)
 	}
 
-	assignedOnlyHub := NewQueueUpdateHub()
-	assignedOnlyUpdates, unsubscribeAssignedOnly := assignedOnlyHub.Subscribe("", queueIDs, ticketIDs)
-	defer unsubscribeAssignedOnly()
-	assignedOnlyHub.publish(queueUpdateNotice{CustomerID: "other-customer", QueueID: database.DemoServiceID, TicketID: "other-ticket"})
-	if len(assignedOnlyUpdates) != 0 {
-		t.Fatal("assigned-only operator received an unrelated queue update")
+	// The stream subscribed while the operator still had a queue grant. Keep
+	// using that same open subscription after revocation and verify delivery is
+	// re-authorized against the latest grants for each notification.
+	otherTicketNotice := queueUpdateNotice{CustomerID: "other-customer", QueueID: database.DemoServiceID, TicketID: "other-ticket"}
+	recipientHub.publish(otherTicketNotice)
+	select {
+	case notice := <-recipientUpdates:
+		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice)
+		if err != nil {
+			t.Fatalf("revalidate revoked queue scope: %v", err)
+		}
+		if allowed {
+			t.Fatal("open stream remained authorized for another ticket after queue grant revocation")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("existing queue-wide subscription did not receive the simulated stale-scope update")
 	}
 
 	if _, err := repository.TransitionTicket(ctx, recipientID, ticket.ID, "start"); err != nil {
@@ -131,10 +138,17 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	if currentTicketNotice.TicketID != ticket.ID {
 		t.Fatalf("current ticket notification = %#v; want ticket %s", currentTicketNotice, ticket.ID)
 	}
-	assignedOnlyHub.publish(currentTicketNotice)
+	recipientHub.publish(currentTicketNotice)
 	select {
-	case <-assignedOnlyUpdates:
+	case notice := <-recipientUpdates:
+		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice)
+		if err != nil {
+			t.Fatalf("revalidate assigned ticket scope: %v", err)
+		}
+		if !allowed {
+			t.Fatal("open stream did not authorize the operator's own active ticket after queue grant revocation")
+		}
 	case <-time.After(time.Second):
-		t.Fatal("assigned-only operator did not receive an update for their current ticket")
+		t.Fatal("existing open stream did not receive the operator's assigned-ticket update")
 	}
 }

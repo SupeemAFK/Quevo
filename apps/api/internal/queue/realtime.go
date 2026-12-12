@@ -27,7 +27,7 @@ type queueUpdateSubscription struct {
 	customerID string
 	queueIDs   map[string]struct{}
 	ticketIDs  map[string]struct{}
-	updates    chan struct{}
+	updates    chan queueUpdateNotice
 }
 
 // QueueUpdateHub fans committed PostgreSQL notifications out to authorized
@@ -43,7 +43,7 @@ func NewQueueUpdateHub() *QueueUpdateHub {
 	return &QueueUpdateHub{subscribers: make(map[uint64]queueUpdateSubscription)}
 }
 
-func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) (<-chan struct{}, func()) {
+func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) (<-chan queueUpdateNotice, func()) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
@@ -57,7 +57,7 @@ func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []stri
 	for _, ticketID := range ticketIDs {
 		ticketSet[ticketID] = struct{}{}
 	}
-	updates := make(chan struct{}, 1)
+	updates := make(chan queueUpdateNotice, 1)
 	h.subscribers[id] = queueUpdateSubscription{
 		customerID: customerID,
 		queueIDs:   queueSet,
@@ -79,9 +79,17 @@ func (h *QueueUpdateHub) publish(notice queueUpdateNotice) {
 		_, ticketMatch := subscriber.ticketIDs[notice.TicketID]
 		if subscriber.customerID == notice.CustomerID || queueMatch || ticketMatch {
 			select {
-			case subscriber.updates <- struct{}{}:
+			case subscriber.updates <- notice:
 			default:
-				// Coalesce bursts; clients refetch the authoritative queue snapshot.
+				// Keep the newest hint; clients refetch the authoritative snapshot.
+				select {
+				case <-subscriber.updates:
+				default:
+				}
+				select {
+				case subscriber.updates <- notice:
+				default:
+				}
 			}
 		}
 	}
@@ -211,7 +219,18 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 		case <-heartbeat.C:
 			_, _ = io.WriteString(w, ": keepalive\n\n")
 			return true
-		case <-updates:
+		case notice := <-updates:
+			if actor.Role == auth.RoleOperator {
+				allowed, err := h.repository.operatorCanReceiveQueueUpdate(c.Request.Context(), actor.ID, notice)
+				if err != nil {
+					// Fail closed and let EventSource reconnect with a freshly resolved scope.
+					zap.L().Warn("closing queue update stream after authorization check failed", zap.Error(err))
+					return false
+				}
+				if !allowed {
+					return true
+				}
+			}
 			c.SSEvent("queue.updated", struct{}{})
 			return true
 		}
