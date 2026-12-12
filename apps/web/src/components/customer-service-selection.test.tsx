@@ -176,7 +176,8 @@ describe('CustomerServiceSelection', () => {
     expect(field).toHaveFocus()
 
     await user.click(field)
-    await user.click(screen.getByRole('option', { name: 'Savings account' }))
+    await user.keyboard('{ArrowDown}')
+    await user.click(await screen.findByRole('option', { name: 'Savings account' }))
     await user.click(screen.getByRole('button', { name: 'Join queue' }))
 
     expect(onJoin).toHaveBeenCalledWith({
