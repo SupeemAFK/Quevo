@@ -111,30 +111,51 @@ func (r *Repository) listOperatorCurrentTicketIDs(ctx context.Context, operatorI
 	return ticketIDs, nil
 }
 
+// operatorQueueUpdateScopes returns the operator's current queue-wide grants
+// and assigned active tickets. Assigned ticket IDs are kept even when the
+// operator also has queue-wide access so ticket updates cannot be displaced by
+// unrelated queue hints while a stream is catching up.
+func (r *Repository) operatorQueueUpdateScopes(ctx context.Context, operatorID string) ([]string, []string, error) {
+	queues, err := r.ListOperatorQueues(ctx, operatorID)
+	if err != nil {
+		return nil, nil, err
+	}
+	queueIDs, _ := operatorQueueUpdateScope(queues)
+	ticketIDs, err := r.listOperatorCurrentTicketIDs(ctx, operatorID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return queueIDs, ticketIDs, nil
+}
+
 // operatorCanReceiveQueueUpdate rechecks an operator's current authorization
 // immediately before an SSE hint is written. Queue grants can change while a
 // stream remains open, so the subscription's initial scope is not sufficient.
-func (r *Repository) operatorCanReceiveQueueUpdate(ctx context.Context, operatorID string, notice queueUpdateNotice) (bool, error) {
-	queues, err := r.ListOperatorQueues(ctx, operatorID)
-	if err != nil {
-		return false, err
-	}
-	for _, queue := range queues {
-		if queue.QueueID == notice.QueueID && !queue.AssignedOnly {
+func (r *Repository) operatorCanReceiveQueueUpdate(ctx context.Context, operatorID string, notice queueUpdateNotice, queueIDs, ticketIDs []string) (bool, error) {
+	for _, queueID := range queueIDs {
+		if queueID == notice.QueueID {
 			return true, nil
 		}
-	}
-
-	ticketIDs, err := r.listOperatorCurrentTicketIDs(ctx, operatorID)
-	if err != nil {
-		return false, err
 	}
 	for _, ticketID := range ticketIDs {
 		if ticketID == notice.TicketID {
 			return true, nil
 		}
 	}
-	return false, nil
+
+	// A completed, skipped, or no-show ticket is no longer in the active-ticket
+	// scope. Preserve its final refresh only for the operator still recorded as
+	// its assignee; unrelated queue notices remain denied after grant revocation.
+	var assignedTerminalTicket bool
+	err := r.db.WithContext(ctx).Raw(`SELECT EXISTS (
+		SELECT 1 FROM tickets
+		WHERE id = ? AND queue_id = ? AND assigned_operator_id = ?
+		AND status IN ('COMPLETED', 'SKIPPED', 'NO_SHOW')
+	)`, notice.TicketID, notice.QueueID, operatorID).Scan(&assignedTerminalTicket).Error
+	if err != nil {
+		return false, fmt.Errorf("check terminal ticket update scope: %w", err)
+	}
+	return assignedTerminalTicket, nil
 }
 
 func (r *Repository) GetOperatorQueue(ctx context.Context, operatorID, branchID, serviceID string) (OperatorQueueDetail, error) {

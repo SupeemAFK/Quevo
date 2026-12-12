@@ -78,8 +78,8 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	}
 
 	recipientHub := NewQueueUpdateHub()
-	recipientUpdates, unsubscribeRecipient := recipientHub.Subscribe("", queueIDs, nil)
-	defer unsubscribeRecipient()
+	recipientUpdates := recipientHub.Subscribe("", queueIDs, nil)
+	defer recipientUpdates.unsubscribe()
 	if _, err := repository.HandoffTicket(ctx, database.DemoOperatorID, ticket.ID, recipientID); err != nil {
 		t.Fatalf("handoff ticket: %v", err)
 	}
@@ -89,10 +89,18 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	}
 	recipientHub.publish(handoffNotice)
 	select {
-	case <-recipientUpdates:
+	case <-recipientUpdates.updates:
 	case <-time.After(time.Second):
 		t.Fatal("authorized recipient queue did not receive the committed handoff update")
 	}
+	if notices := recipientUpdates.drain(); len(notices) != 1 || notices[0].TicketID != ticket.ID {
+		t.Fatalf("handoff notices = %#v; want the transferred ticket", notices)
+	}
+	queueIDs, ticketIDs, err := repository.operatorQueueUpdateScopes(ctx, recipientID)
+	if err != nil {
+		t.Fatalf("resolve recipient's post-handoff scopes: %v", err)
+	}
+	recipientUpdates.updateScope(queueIDs, ticketIDs)
 
 	if _, err := sqlDB.ExecContext(ctx, `DELETE FROM operator_services WHERE operator_id = $1 AND service_id = $2`, recipientID, database.DemoServiceID); err != nil {
 		t.Fatalf("revoke recipient's queue grant: %v", err)
@@ -105,7 +113,7 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 	if len(queueIDs) != 0 || !hasAssignedOnlyQueue {
 		t.Fatalf("assigned-only queue scope = %v, assigned-only=%v; want no queue-wide scope", queueIDs, hasAssignedOnlyQueue)
 	}
-	ticketIDs, err := repository.listOperatorCurrentTicketIDs(ctx, recipientID)
+	ticketIDs, err = repository.listOperatorCurrentTicketIDs(ctx, recipientID)
 	if err != nil {
 		t.Fatalf("list recipient's current ticket IDs: %v", err)
 	}
@@ -113,42 +121,104 @@ func TestTicketHandoffPublishesScopedQueueUpdatePostgres(t *testing.T) {
 		t.Fatalf("assigned-only ticket scope = %v; want only %s", ticketIDs, ticket.ID)
 	}
 
-	// The stream subscribed while the operator still had a queue grant. Keep
-	// using that same open subscription after revocation and verify delivery is
-	// re-authorized against the latest grants for each notification.
-	otherTicketNotice := queueUpdateNotice{CustomerID: "other-customer", QueueID: database.DemoServiceID, TicketID: "other-ticket"}
+	// The stream subscribed while the operator still had a queue grant. If the
+	// assigned ticket and an unrelated ticket change before it wakes, both
+	// candidates must survive coalescing so authorization can keep only the
+	// assigned ticket's update.
+	currentTicketNotice := queueUpdateNotice{CustomerID: database.DemoCustomerID, QueueID: database.DemoServiceID, TicketID: ticket.ID}
+	otherTicketNotice := queueUpdateNotice{CustomerID: uuid.NewString(), QueueID: database.DemoServiceID, TicketID: uuid.NewString()}
+	recipientHub.publish(currentTicketNotice)
 	recipientHub.publish(otherTicketNotice)
 	select {
-	case notice := <-recipientUpdates:
-		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice)
+	case <-recipientUpdates.updates:
+	case <-time.After(time.Second):
+		t.Fatal("existing queue-wide subscription did not wake for pending ticket updates")
+	}
+	notices := recipientUpdates.drain()
+	if len(notices) != 2 {
+		t.Fatalf("pending notices after revocation = %#v; want own and unrelated tickets", notices)
+	}
+	queueIDs, ticketIDs, err = repository.operatorQueueUpdateScopes(ctx, recipientID)
+	if err != nil {
+		t.Fatalf("resolve scopes after grant revocation: %v", err)
+	}
+	recipientUpdates.updateScope(queueIDs, ticketIDs)
+	allowedTickets := map[string]bool{}
+	for _, notice := range notices {
+		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice, queueIDs, ticketIDs)
 		if err != nil {
-			t.Fatalf("revalidate revoked queue scope: %v", err)
+			t.Fatalf("revalidate notice for ticket %s: %v", notice.TicketID, err)
 		}
 		if allowed {
-			t.Fatal("open stream remained authorized for another ticket after queue grant revocation")
+			allowedTickets[notice.TicketID] = true
 		}
-	case <-time.After(time.Second):
-		t.Fatal("existing queue-wide subscription did not receive the simulated stale-scope update")
+	}
+	if !allowedTickets[ticket.ID] {
+		t.Fatal("authorized assigned-ticket update was lost after queue grant revocation")
+	}
+	if allowedTickets[otherTicketNotice.TicketID] {
+		t.Fatal("open stream remained authorized for another ticket after queue grant revocation")
 	}
 
 	if _, err := repository.TransitionTicket(ctx, recipientID, ticket.ID, "start"); err != nil {
 		t.Fatalf("assigned-only operator starts current ticket: %v", err)
 	}
-	currentTicketNotice := waitForNotice()
+	currentTicketNotice = waitForNotice()
 	if currentTicketNotice.TicketID != ticket.ID {
 		t.Fatalf("current ticket notification = %#v; want ticket %s", currentTicketNotice, ticket.ID)
 	}
 	recipientHub.publish(currentTicketNotice)
 	select {
-	case notice := <-recipientUpdates:
-		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice)
+	case <-recipientUpdates.updates:
+	case <-time.After(time.Second):
+		t.Fatal("existing open stream did not receive the operator's assigned-ticket update")
+	}
+	notices = recipientUpdates.drain()
+	if len(notices) != 1 || notices[0].TicketID != ticket.ID {
+		t.Fatalf("active-ticket notices = %#v; want the assigned ticket", notices)
+	}
+	queueIDs, ticketIDs, err = repository.operatorQueueUpdateScopes(ctx, recipientID)
+	if err != nil {
+		t.Fatalf("resolve scopes for active assigned ticket: %v", err)
+	}
+	for _, notice := range notices {
+		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice, queueIDs, ticketIDs)
 		if err != nil {
 			t.Fatalf("revalidate assigned ticket scope: %v", err)
 		}
 		if !allowed {
 			t.Fatal("open stream did not authorize the operator's own active ticket after queue grant revocation")
 		}
+	}
+
+	if _, err := repository.TransitionTicket(ctx, recipientID, ticket.ID, "complete"); err != nil {
+		t.Fatalf("assigned-only operator completes current ticket: %v", err)
+	}
+	completionNotice := waitForNotice()
+	if completionNotice.TicketID != ticket.ID {
+		t.Fatalf("completion notification = %#v; want ticket %s", completionNotice, ticket.ID)
+	}
+	recipientHub.publish(completionNotice)
+	select {
+	case <-recipientUpdates.updates:
 	case <-time.After(time.Second):
-		t.Fatal("existing open stream did not receive the operator's assigned-ticket update")
+		t.Fatal("open stream did not receive the assigned ticket's final completion update")
+	}
+	notices = recipientUpdates.drain()
+	if len(notices) != 1 || notices[0].TicketID != ticket.ID {
+		t.Fatalf("completion notices = %#v; want the assigned ticket", notices)
+	}
+	queueIDs, ticketIDs, err = repository.operatorQueueUpdateScopes(ctx, recipientID)
+	if err != nil {
+		t.Fatalf("resolve scopes after ticket completion: %v", err)
+	}
+	for _, notice := range notices {
+		allowed, err := repository.operatorCanReceiveQueueUpdate(ctx, recipientID, notice, queueIDs, ticketIDs)
+		if err != nil {
+			t.Fatalf("revalidate completed ticket scope: %v", err)
+		}
+		if !allowed {
+			t.Fatal("open stream dropped the assigned operator's final completion update")
+		}
 	}
 }

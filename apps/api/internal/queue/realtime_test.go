@@ -6,44 +6,70 @@ import (
 
 func TestQueueUpdateHubScopesAndCoalescesNotifications(t *testing.T) {
 	hub := NewQueueUpdateHub()
-	customerUpdates, unsubscribeCustomer := hub.Subscribe("customer-1", nil, nil)
-	defer unsubscribeCustomer()
-	operatorUpdates, unsubscribeOperator := hub.Subscribe("", []string{"queue-1", "queue-2"}, nil)
-	defer unsubscribeOperator()
-	assignedOnlyUpdates, unsubscribeAssignedOnly := hub.Subscribe("", nil, []string{"ticket-1"})
-	defer unsubscribeAssignedOnly()
-	unrelatedUpdates, unsubscribeUnrelated := hub.Subscribe("customer-2", []string{"queue-3"}, nil)
-	defer unsubscribeUnrelated()
+	customerUpdates := hub.Subscribe("customer-1", nil, nil)
+	defer customerUpdates.unsubscribe()
+	operatorUpdates := hub.Subscribe("", []string{"queue-1", "queue-2"}, nil)
+	defer operatorUpdates.unsubscribe()
+	assignedOnlyUpdates := hub.Subscribe("", nil, []string{"ticket-1"})
+	defer assignedOnlyUpdates.unsubscribe()
+	unrelatedUpdates := hub.Subscribe("customer-2", []string{"queue-3"}, nil)
+	defer unrelatedUpdates.unsubscribe()
 
 	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1", TicketID: "ticket-2"})
 	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1", TicketID: "ticket-2"})
 
-	if got := len(customerUpdates); got != 1 {
+	if got := len(customerUpdates.updates); got != 1 {
 		t.Fatalf("customer notifications = %d; want one coalesced notification", got)
 	}
-	if got := len(operatorUpdates); got != 1 {
+	if got := len(operatorUpdates.updates); got != 1 {
 		t.Fatalf("operator notifications = %d; want one coalesced notification", got)
 	}
-	if got := len(unrelatedUpdates); got != 0 {
+	if got := len(unrelatedUpdates.updates); got != 0 {
 		t.Fatalf("unrelated notifications = %d; want none", got)
 	}
-	if got := len(assignedOnlyUpdates); got != 0 {
+	if got := len(assignedOnlyUpdates.updates); got != 0 {
 		t.Fatalf("assigned-only notifications for another ticket = %d; want none", got)
 	}
 
 	hub.publish(queueUpdateNotice{CustomerID: "customer-2", QueueID: "queue-3", TicketID: "ticket-1"})
-	if got := len(assignedOnlyUpdates); got != 1 {
+	if got := len(assignedOnlyUpdates.updates); got != 1 {
 		t.Fatalf("assigned-only notifications for its ticket = %d; want one", got)
+	}
+}
+
+func TestQueueUpdateHubPreservesAssignedTicketAlongsideQueueHint(t *testing.T) {
+	hub := NewQueueUpdateHub()
+	subscription := hub.Subscribe("", []string{"queue-1"}, []string{"ticket-1"})
+	defer subscription.unsubscribe()
+
+	// Model an assigned-ticket update followed by an unrelated update in the
+	// same queue before the stream handler wakes and revalidates authorization.
+	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1", TicketID: "ticket-1"})
+	hub.publish(queueUpdateNotice{CustomerID: "customer-2", QueueID: "queue-1", TicketID: "ticket-2"})
+
+	if got := len(subscription.updates); got != 1 {
+		t.Fatalf("pending wakeups = %d; want one coalesced wakeup", got)
+	}
+	notices := subscription.drain()
+	if len(notices) != 2 {
+		t.Fatalf("pending notices = %d; want assigned-ticket and queue hints preserved", len(notices))
+	}
+	seen := map[string]bool{}
+	for _, notice := range notices {
+		seen[notice.TicketID] = true
+	}
+	if !seen["ticket-1"] || !seen["ticket-2"] {
+		t.Fatalf("pending ticket IDs = %v; want ticket-1 and ticket-2", seen)
 	}
 }
 
 func TestQueueUpdateHubSubscriptionCanBeRemoved(t *testing.T) {
 	hub := NewQueueUpdateHub()
-	updates, unsubscribe := hub.Subscribe("customer-1", nil, nil)
-	unsubscribe()
+	subscription := hub.Subscribe("customer-1", nil, nil)
+	subscription.unsubscribe()
 
 	hub.publish(queueUpdateNotice{CustomerID: "customer-1", QueueID: "queue-1"})
-	if got := len(updates); got != 0 {
+	if got := len(subscription.updates); got != 0 {
 		t.Fatalf("notifications after unsubscribe = %d; want none", got)
 	}
 	if got := len(hub.subscribers); got != 0 {

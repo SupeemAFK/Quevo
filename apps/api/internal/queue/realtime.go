@@ -27,72 +27,110 @@ type queueUpdateSubscription struct {
 	customerID string
 	queueIDs   map[string]struct{}
 	ticketIDs  map[string]struct{}
-	updates    chan queueUpdateNotice
+	updates    chan struct{}
+	pending    map[string]queueUpdateNotice
+}
+
+type queueUpdateSubscriptionHandle struct {
+	updates     <-chan struct{}
+	drain       func() []queueUpdateNotice
+	updateScope func(queueIDs, ticketIDs []string)
+	unsubscribe func()
 }
 
 // QueueUpdateHub fans committed PostgreSQL notifications out to authorized
 // SSE subscribers in this API instance. PostgreSQL provides cross-instance
 // delivery, so requests routed to different Cloud Run instances stay in sync.
 type QueueUpdateHub struct {
-	mu          sync.RWMutex
+	mu          sync.Mutex
 	nextID      uint64
-	subscribers map[uint64]queueUpdateSubscription
+	subscribers map[uint64]*queueUpdateSubscription
 }
 
 func NewQueueUpdateHub() *QueueUpdateHub {
-	return &QueueUpdateHub{subscribers: make(map[uint64]queueUpdateSubscription)}
+	return &QueueUpdateHub{subscribers: make(map[uint64]*queueUpdateSubscription)}
 }
 
-func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) (<-chan queueUpdateNotice, func()) {
+func (h *QueueUpdateHub) Subscribe(customerID string, queueIDs, ticketIDs []string) queueUpdateSubscriptionHandle {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
 	h.nextID++
 	id := h.nextID
-	queueSet := make(map[string]struct{}, len(queueIDs))
-	for _, queueID := range queueIDs {
-		queueSet[queueID] = struct{}{}
-	}
-	ticketSet := make(map[string]struct{}, len(ticketIDs))
-	for _, ticketID := range ticketIDs {
-		ticketSet[ticketID] = struct{}{}
-	}
-	updates := make(chan queueUpdateNotice, 1)
-	h.subscribers[id] = queueUpdateSubscription{
+	updates := make(chan struct{}, 1)
+	h.subscribers[id] = &queueUpdateSubscription{
 		customerID: customerID,
-		queueIDs:   queueSet,
-		ticketIDs:  ticketSet,
+		queueIDs:   stringSet(queueIDs),
+		ticketIDs:  stringSet(ticketIDs),
 		updates:    updates,
+		pending:    make(map[string]queueUpdateNotice),
 	}
-	return updates, func() {
-		h.mu.Lock()
-		delete(h.subscribers, id)
-		h.mu.Unlock()
+	return queueUpdateSubscriptionHandle{
+		updates: updates,
+		drain: func() []queueUpdateNotice {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			current := h.subscribers[id]
+			if current == nil || len(current.pending) == 0 {
+				return nil
+			}
+			notices := make([]queueUpdateNotice, 0, len(current.pending))
+			for _, notice := range current.pending {
+				notices = append(notices, notice)
+			}
+			clear(current.pending)
+			return notices
+		},
+		updateScope: func(queueIDs, ticketIDs []string) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if current := h.subscribers[id]; current != nil {
+				current.queueIDs = stringSet(queueIDs)
+				current.ticketIDs = stringSet(ticketIDs)
+			}
+		},
+		unsubscribe: func() {
+			h.mu.Lock()
+			delete(h.subscribers, id)
+			h.mu.Unlock()
+		},
 	}
 }
 
 func (h *QueueUpdateHub) publish(notice queueUpdateNotice) {
-	h.mu.RLock()
-	defer h.mu.RUnlock()
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	for _, subscriber := range h.subscribers {
 		_, queueMatch := subscriber.queueIDs[notice.QueueID]
 		_, ticketMatch := subscriber.ticketIDs[notice.TicketID]
-		if subscriber.customerID == notice.CustomerID || queueMatch || ticketMatch {
+		key := ""
+		switch {
+		case subscriber.customerID != "" && subscriber.customerID == notice.CustomerID:
+			key = "customer"
+		case ticketMatch:
+			// Preserve assigned-ticket hints separately from queue-wide hints.
+			key = "ticket:" + notice.TicketID
+		case queueMatch:
+			// One queue hint is enough to refresh the queue snapshot.
+			key = "queue:" + notice.QueueID
+		}
+		if key != "" {
+			subscriber.pending[key] = notice
 			select {
-			case subscriber.updates <- notice:
+			case subscriber.updates <- struct{}{}:
 			default:
-				// Keep the newest hint; clients refetch the authoritative snapshot.
-				select {
-				case <-subscriber.updates:
-				default:
-				}
-				select {
-				case subscriber.updates <- notice:
-				default:
-				}
+				// A wakeup is already queued; drain() retains independent candidates.
 			}
 		}
 	}
+}
+
+func stringSet(values []string) map[string]struct{} {
+	set := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		set[value] = struct{}{}
+	}
+	return set
 }
 
 func (h *QueueUpdateHub) Run(ctx context.Context, databaseURL string, logger *zap.Logger) {
@@ -116,7 +154,7 @@ func (h *QueueUpdateHub) Run(ctx context.Context, databaseURL string, logger *za
 					logger.Warn("discarding malformed queue update notification", zap.Error(err))
 					continue
 				}
-				if notice.CustomerID == "" || notice.QueueID == "" {
+				if notice.CustomerID == "" || notice.QueueID == "" || notice.TicketID == "" {
 					logger.Warn("discarding incomplete queue update notification")
 					continue
 				}
@@ -171,27 +209,19 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 	case auth.RoleCustomer:
 		customerID = actor.ID
 	case auth.RoleOperator:
-		queues, err := h.repository.ListOperatorQueues(c.Request.Context(), actor.ID)
+		var err error
+		queueIDs, ticketIDs, err = h.repository.operatorQueueUpdateScopes(c.Request.Context(), actor.ID)
 		if err != nil {
 			writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
 			return
-		}
-		var hasAssignedOnlyQueue bool
-		queueIDs, hasAssignedOnlyQueue = operatorQueueUpdateScope(queues)
-		if hasAssignedOnlyQueue {
-			ticketIDs, err = h.repository.listOperatorCurrentTicketIDs(c.Request.Context(), actor.ID)
-			if err != nil {
-				writeQueueError(c, http.StatusInternalServerError, "internal_error", "The request could not be completed")
-				return
-			}
 		}
 	default:
 		writeQueueError(c, http.StatusForbidden, "forbidden", "This role cannot subscribe to queue updates")
 		return
 	}
 
-	updates, unsubscribe := h.eventHub.Subscribe(customerID, queueIDs, ticketIDs)
-	defer unsubscribe()
+	subscription := h.eventHub.Subscribe(customerID, queueIDs, ticketIDs)
+	defer subscription.unsubscribe()
 	c.Header("Content-Type", "text/event-stream; charset=utf-8")
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("Connection", "keep-alive")
@@ -219,15 +249,29 @@ func (h Handler) streamQueueUpdates(c *gin.Context) {
 		case <-heartbeat.C:
 			_, _ = io.WriteString(w, ": keepalive\n\n")
 			return true
-		case notice := <-updates:
+		case <-subscription.updates:
+			notices := subscription.drain()
+			if len(notices) == 0 {
+				return true
+			}
 			if actor.Role == auth.RoleOperator {
-				allowed, err := h.repository.operatorCanReceiveQueueUpdate(c.Request.Context(), actor.ID, notice)
+				queueIDs, ticketIDs, err := h.repository.operatorQueueUpdateScopes(c.Request.Context(), actor.ID)
 				if err != nil {
 					// Fail closed and let EventSource reconnect with a freshly resolved scope.
 					zap.L().Warn("closing queue update stream after authorization check failed", zap.Error(err))
 					return false
 				}
-				if !allowed {
+				subscription.updateScope(queueIDs, ticketIDs)
+				allowedAny := false
+				for _, notice := range notices {
+					allowed, err := h.repository.operatorCanReceiveQueueUpdate(c.Request.Context(), actor.ID, notice, queueIDs, ticketIDs)
+					if err != nil {
+						zap.L().Warn("closing queue update stream after authorization check failed", zap.Error(err))
+						return false
+					}
+					allowedAny = allowedAny || allowed
+				}
+				if !allowedAny {
 					return true
 				}
 			}
