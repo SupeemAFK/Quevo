@@ -264,10 +264,11 @@ test('manager configures scoped questions and assigned staff can read submitted 
         )
         .toBe(true)
     }
-    await expect(operator.getByRole('option', { name: /^Current ticket · 0 waiting.*Request form desk/ })).toHaveCount(1)
+    await expect(queueOption.getByText('Current ticket', { exact: true })).toBeVisible()
     await operator.getByRole('button', { name: 'Skip ticket' }).click()
     await expect(operator.getByText('Ticket skipped.')).toBeVisible()
-    await expect(operator.getByRole('option', { name: /^0 waiting.*Request form desk/ })).toHaveCount(1)
+    await expect(queueOption.getByText('0 waiting')).toBeVisible()
+    await expect(queueOption.getByText('Current ticket', { exact: true })).toHaveCount(0)
   } finally {
     await customer.close()
     await operator.close()
