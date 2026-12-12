@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as ManagerRouteImport } from './routes/manager'
 import { Route as OperatorRouteImport } from './routes/operator'
 import { Route as TicketsTicketIdRouteImport } from './routes/tickets.$ticketId'
+import { Route as ApiEventsQueueRouteImport } from './routes/api.events.queue'
 import { Route as ApiTicketsTicketIdDocumentsDocumentIdRouteImport } from './routes/api.tickets.$ticketId.documents.$documentId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const TicketsTicketIdRoute = TicketsTicketIdRouteImport.update({
   path: '/tickets/$ticketId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiEventsQueueRoute = ApiEventsQueueRouteImport.update({
+  id: '/api/events/queue',
+  path: '/api/events/queue',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiTicketsTicketIdDocumentsDocumentIdRoute =
   ApiTicketsTicketIdDocumentsDocumentIdRouteImport.update({
     id: '/api/tickets/$ticketId/documents/$documentId',
@@ -61,6 +67,7 @@ export interface FileRoutesByFullPath {
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
   '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRoutesByTo {
@@ -70,6 +77,7 @@ export interface FileRoutesByTo {
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
   '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRoutesById {
@@ -80,6 +88,7 @@ export interface FileRoutesById {
   '/manager': typeof ManagerRoute
   '/operator': typeof OperatorRoute
   '/tickets/$ticketId': typeof TicketsTicketIdRoute
+  '/api/events/queue': typeof ApiEventsQueueRoute
   '/api/tickets/$ticketId/documents/$documentId': typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 export interface FileRouteTypes {
@@ -91,6 +100,7 @@ export interface FileRouteTypes {
     | '/manager'
     | '/operator'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
     | '/api/tickets/$ticketId/documents/$documentId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -100,6 +110,7 @@ export interface FileRouteTypes {
     | '/manager'
     | '/operator'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
     | '/api/tickets/$ticketId/documents/$documentId'
   id:
     | '__root__'
@@ -109,6 +120,7 @@ export interface FileRouteTypes {
     | '/manager'
     | '/operator'
     | '/tickets/$ticketId'
+    | '/api/events/queue'
     | '/api/tickets/$ticketId/documents/$documentId'
   fileRoutesById: FileRoutesById
 }
@@ -119,6 +131,7 @@ export interface RootRouteChildren {
   ManagerRoute: typeof ManagerRoute
   OperatorRoute: typeof OperatorRoute
   TicketsTicketIdRoute: typeof TicketsTicketIdRoute
+  ApiEventsQueueRoute: typeof ApiEventsQueueRoute
   ApiTicketsTicketIdDocumentsDocumentIdRoute: typeof ApiTicketsTicketIdDocumentsDocumentIdRoute
 }
 
@@ -166,6 +179,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TicketsTicketIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/events/queue': {
+      id: '/api/events/queue'
+      path: '/api/events/queue'
+      fullPath: '/api/events/queue'
+      preLoaderRoute: typeof ApiEventsQueueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/tickets/$ticketId/documents/$documentId': {
       id: '/api/tickets/$ticketId/documents/$documentId'
       path: '/api/tickets/$ticketId/documents/$documentId'
@@ -183,6 +203,7 @@ const rootRouteChildren: RootRouteChildren = {
   ManagerRoute: ManagerRoute,
   OperatorRoute: OperatorRoute,
   TicketsTicketIdRoute: TicketsTicketIdRoute,
+  ApiEventsQueueRoute: ApiEventsQueueRoute,
   ApiTicketsTicketIdDocumentsDocumentIdRoute:
     ApiTicketsTicketIdDocumentsDocumentIdRoute,
 }

@@ -1,18 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { RefreshCw, TicketCheck } from 'lucide-react'
+import { useCallback } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { CustomerServiceSelection } from '@/components/customer-service-selection'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { PageHeading } from '@/components/page-heading'
 import { Button } from '@/components/ui/button'
 import { getCurrentUser } from '@/lib/auth'
+import { automaticRefreshOptions } from '@/lib/automatic-refresh'
 import {
   customerQueueOptions,
   customerTicketOptions,
   type JoinQueueInput,
   joinCustomerQueue,
 } from '@/lib/customer-queue'
+import { usePageActivity } from '@/lib/use-page-activity'
+import { useQueueUpdates } from '@/lib/use-queue-updates'
 
 export const Route = createFileRoute('/customer')({
   beforeLoad: async () => {
@@ -26,11 +30,17 @@ export const Route = createFileRoute('/customer')({
 
 function CustomerServicesPage() {
   const { user } = Route.useRouteContext()
+  const pageActive = usePageActivity()
   const queueQuery = useQuery({
     ...customerQueueOptions(user.id),
+    ...automaticRefreshOptions(pageActive),
     refetchOnMount: 'always',
   })
   const queryClient = useQueryClient()
+  const refreshCustomerQueue = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: customerQueueOptions(user.id).queryKey })
+  }, [queryClient, user.id])
+  useQueueUpdates(pageActive, refreshCustomerQueue)
   const navigate = useNavigate()
   const joinMutation = useMutation({
     mutationFn: ({ files, ...selection }: JoinQueueInput & { files?: File[] }) =>

@@ -137,9 +137,27 @@ func TestAuthFlowWithPostgres(t *testing.T) {
 				}
 			}
 
+			if user.role == auth.RoleCustomer {
+				if _, err := sqlDB.ExecContext(ctx, `UPDATE sessions
+					SET created_at = clock_timestamp() + interval '1 minute',
+					    expires_at = clock_timestamp() + interval '2 minutes'
+					WHERE user_id = $1 AND revoked_at IS NULL`, user.id); err != nil {
+					t.Fatalf("simulate clock skew before logout: %v", err)
+				}
+			}
+
 			logout := request(router, http.MethodPost, "/api/v1/auth/logout", nil, body.SessionToken)
 			if logout.Code != http.StatusNoContent {
 				t.Fatalf("logout status = %d, want %d", logout.Code, http.StatusNoContent)
+			}
+			var createdAt, revokedAt time.Time
+			if err := sqlDB.QueryRowContext(ctx, `SELECT created_at, revoked_at FROM sessions
+				WHERE user_id = $1 AND revoked_at IS NOT NULL ORDER BY created_at DESC LIMIT 1`, user.id).
+				Scan(&createdAt, &revokedAt); err != nil {
+				t.Fatalf("read revoked session: %v", err)
+			}
+			if revokedAt.Before(createdAt) {
+				t.Fatalf("revoked_at %s is before created_at %s", revokedAt, createdAt)
 			}
 			if afterLogout := request(router, http.MethodGet, "/api/v1/auth/me", nil, body.SessionToken); afterLogout.Code != http.StatusUnauthorized {
 				t.Fatalf("revoked session status = %d, want %d", afterLogout.Code, http.StatusUnauthorized)

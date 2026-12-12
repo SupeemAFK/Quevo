@@ -68,10 +68,17 @@ type QueueErrorResponse struct {
 
 type Handler struct {
 	repository *Repository
+	eventHub   *QueueUpdateHub
 }
 
-func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, repository *Repository) {
-	handler := Handler{repository: repository}
+func RegisterRoutes(routes *gin.RouterGroup, authService *auth.Service, repository *Repository, eventHubs ...*QueueUpdateHub) {
+	var eventHub *QueueUpdateHub
+	if len(eventHubs) > 0 {
+		eventHub = eventHubs[0]
+	}
+	handler := Handler{repository: repository, eventHub: eventHub}
+	streamRoutes := routes.Group("", auth.RequireSession(authService))
+	streamRoutes.GET("/events/queue", handler.streamQueueUpdates)
 	customerRoutes := routes.Group("")
 	customerRoutes.Use(auth.RequireSession(authService), auth.RequireRoles(auth.RoleCustomer))
 	customerRoutes.GET("/services", handler.listServices)

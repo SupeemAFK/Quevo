@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { ArrowRightLeft, Inbox, PanelsTopLeft, RefreshCw, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
 import { OperatorQueue } from '@/components/operator-queue'
@@ -36,6 +36,7 @@ import {
 } from '@/lib/operator-queue'
 import { applyOperatorQueueMutation } from '@/lib/operator-queue-state'
 import { usePageActivity } from '@/lib/use-page-activity'
+import { useQueueUpdates } from '@/lib/use-queue-updates'
 
 type Action = 'call-next' | 'start' | 'complete' | 'skip' | 'no-show'
 
@@ -68,6 +69,11 @@ function OperatorPage() {
   const [handoffTicketID, setHandoffTicketID] = useState('')
   const [historyTicketID, setHistoryTicketID] = useState('')
   const [recipientOperatorID, setRecipientOperatorID] = useState('')
+  const refreshOperatorQueues = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: operatorQueuesOptions(user.id).queryKey })
+    void queryClient.invalidateQueries({ queryKey: ['operator', user.id, 'queue'] })
+  }, [queryClient, user.id])
+  useQueueUpdates(pageActive, refreshOperatorQueues)
   const selected =
     queues.data?.find((queue) => queueKey(queue) === selectedQueueID) ?? queues.data?.[0]
   const currentQueue = queues.data?.find((queue) => queue.hasCurrentTicket)
