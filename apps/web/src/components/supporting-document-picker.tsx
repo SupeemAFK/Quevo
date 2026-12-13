@@ -2,16 +2,22 @@ import { FileUp, X } from 'lucide-react'
 import { type RefObject, useEffect, useRef, useState } from 'react'
 import { Button } from './ui/button'
 
+const maxDocumentBytes = 10 * 1024 * 1024
+const maxTotalDocumentBytes = 30 * 1024 * 1024
+
 export function validateSupportingDocuments(files: File[]) {
   if (!files.length) return 'Attach at least one supporting document to join this service.'
   if (
     files.length > 5 ||
     files.some(
       (file) =>
-        !/\.(pdf|png|jpe?g)$/i.test(file.name) || file.size < 1 || file.size > 10 * 1024 * 1024,
+        !/\.(pdf|png|jpe?g)$/i.test(file.name) || file.size < 1 || file.size > maxDocumentBytes,
     )
   ) {
     return 'Choose up to five PDF, PNG, or JPG files of at most 10 MiB each.'
+  }
+  if (files.reduce((total, file) => total + file.size, 0) > maxTotalDocumentBytes) {
+    return 'Supporting documents must total 30 MiB or less.'
   }
 }
 
@@ -82,7 +88,7 @@ export function SupportingDocumentPicker({
           : 'No files selected'}
       </span>
       <p id="document-limits" className="text-sm text-muted-foreground">
-        Required. Up to five PDF, PNG, or JPG files, 10 MiB each.
+        Required. Up to five PDF, PNG, or JPG files, 10 MiB each and 30 MiB total.
       </p>
       {files.length > 0 ? (
         <ul className="flex flex-wrap gap-4">
