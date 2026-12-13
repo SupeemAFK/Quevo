@@ -4,9 +4,21 @@ import { Building2 } from 'lucide-react'
 import { useState } from 'react'
 import { AuthenticatedShell } from '@/components/authenticated-shell'
 import { FeedbackMessage, LoadingMessage } from '@/components/feedback-message'
+import { ManagerOperations } from '@/components/manager-operations'
 import { ManagerQueuesCounters } from '@/components/manager-queues-counters'
 import { ManagerServiceCatalog } from '@/components/manager-service-catalog'
+import { ManagerServiceFeedback } from '@/components/manager-service-feedback'
+import { ManagerServiceRequestForm } from '@/components/manager-service-request-form'
+import { ManagerServiceSummary } from '@/components/manager-service-summary'
 import { PageHeading } from '@/components/page-heading'
+import { ManagerTicketHistory } from '@/components/ticket-history'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { getCurrentUser } from '@/lib/auth'
 import {
   assignableOperatorsOptions,
@@ -20,6 +32,7 @@ import {
   managedServicesOptions,
   setCounterAssignments,
   setQueueAssignments,
+  setQueueJoinControl,
   updateManagedCounter,
   updateManagedQueue,
   updateManagedService,
@@ -58,9 +71,10 @@ function ManagerPage() {
       setError('')
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({
-        queryKey: managedServicesOptions(branchID).queryKey,
-      })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: managedServicesOptions(branchID).queryKey }),
+        queryClient.invalidateQueries({ queryKey: managedBranchQueuesOptions(branchID).queryKey }),
+      ])
       setNotice('Service catalog saved.')
     },
     onError: (cause) =>
@@ -113,18 +127,18 @@ function ManagerPage() {
           {branches.data && branches.data.length > 1 ? (
             <label className="grid gap-1.5 text-sm font-medium" htmlFor="manager-branch">
               Branch
-              <select
-                className="min-h-11 min-w-56 rounded-md border border-input bg-card px-3 text-sm"
-                id="manager-branch"
-                onChange={(event) => setSelectedBranchID(event.target.value)}
-                value={branchID}
-              >
-                {branches.data.map((branch) => (
-                  <option key={branch.id} value={branch.id}>
-                    {branch.name}
-                  </option>
-                ))}
-              </select>
+              <Select onValueChange={setSelectedBranchID} value={branchID}>
+                <SelectTrigger className="min-w-56" id="manager-branch">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {branches.data.map((branch) => (
+                    <SelectItem key={branch.id} value={branch.id}>
+                      {branch.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
           ) : selectedBranch ? (
             <p className="text-sm text-muted-foreground">{selectedBranch.name}</p>
@@ -164,6 +178,14 @@ function ManagerPage() {
         {branchID && !services.isPending && !services.isError ? (
           <ManagerQueuesCounters
             branchName={selectedBranch?.name ?? 'this branch'}
+            branchTimezone={selectedBranch?.timezone ?? 'UTC'}
+            onSetJoinControl={(queue, paused, reason, resumeLocalAt) =>
+              queueCounterSave.mutate(() =>
+                setQueueJoinControl({
+                  data: { branchId: branchID, queueId: queue.id, paused, reason, resumeLocalAt },
+                }),
+              )
+            }
             busy={queueCounterSave.isPending}
             counters={counters.data ?? []}
             error={queueError}
@@ -209,6 +231,44 @@ function ManagerPage() {
             operators={operators.data ?? []}
             queues={queues.data ?? []}
             services={services.data ?? []}
+          />
+        ) : null}
+        {branchID ? (
+          <ManagerOperations
+            key={`operations-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceRequestForm
+            key={`request-form-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
+            services={services.data}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceSummary
+            key={`summary-${branchID}`}
+            managerId={user.id}
+            branchId={branchID}
+            services={services.data}
+          />
+        ) : null}
+        {branchID && services.data ? (
+          <ManagerServiceFeedback
+            key={`feedback-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
+            services={services.data}
+          />
+        ) : null}
+        {branchID ? (
+          <ManagerTicketHistory
+            key={`history-${branchID}`}
+            branchId={branchID}
+            managerId={user.id}
           />
         ) : null}
       </div>

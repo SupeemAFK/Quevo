@@ -1,9 +1,11 @@
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
+import { GenericContainer, Wait } from 'testcontainers'
 
 const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const apiRoot = resolve(repoRoot, 'apps/api')
@@ -14,6 +16,7 @@ export default async function globalSetup() {
   const tempDirectory = await mkdtemp(join(tmpdir(), 'quevo-e2e-'))
   const apiBinary = join(tempDirectory, 'quevo-api')
   let stopPostgres: (() => Promise<void>) | undefined
+  let stopObjectStorage: (() => Promise<void>) | undefined
   let databaseURL = ''
   let api: ChildProcess | undefined
   let web: ChildProcess | undefined
@@ -21,11 +24,14 @@ export default async function globalSetup() {
   const cleanup = async () => {
     await stopProcess(web)
     await stopProcess(api)
+    await stopObjectStorage?.()
     await stopPostgres?.()
     await rm(tempDirectory, { recursive: true, force: true })
   }
 
   try {
+    const apiPort = process.env.QUEVO_E2E_API_PORT ?? '8080'
+    const webPort = process.env.QUEVO_E2E_WEB_PORT ?? '3000'
     const postgres = await new PostgreSqlContainer('postgres:17-alpine')
       .withDatabase('quevo_e2e')
       .withUsername('quevo')
@@ -34,10 +40,38 @@ export default async function globalSetup() {
     stopPostgres = () => postgres.stop()
     databaseURL = postgres.getConnectionUri()
 
+    const objectStoragePort = await findFreePort()
+    const objectStorage = await new GenericContainer('fsouza/fake-gcs-server:1.56.1')
+      .withCommand([
+        '-scheme',
+        'http',
+        '-port',
+        '4443',
+        '-public-host',
+        `127.0.0.1:${objectStoragePort}`,
+        '-external-url',
+        `http://127.0.0.1:${objectStoragePort}`,
+      ])
+      .withExposedPorts({ container: 4443, host: objectStoragePort })
+      .withWaitStrategy(Wait.forHttp('/storage/v1/b', 4443).forStatusCode(200))
+      .start()
+    stopObjectStorage = () => objectStorage.stop()
+    const objectStorageURL = `http://127.0.0.1:${objectStorage.getMappedPort(4443)}`
+    const bucketResponse = await fetch(`${objectStorageURL}/storage/v1/b?project=quevo-e2e`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'quevo-e2e-documents' }),
+    })
+    if (!bucketResponse.ok) {
+      throw new Error(`Could not create the E2E document bucket: ${bucketResponse.status}`)
+    }
+
     const apiEnv = {
       ...process.env,
-      PORT: '8080',
+      PORT: apiPort,
       DATABASE_URL: databaseURL,
+      TICKET_DOCUMENTS_BUCKET: 'quevo-e2e-documents',
+      STORAGE_EMULATOR_HOST: objectStorageURL,
     }
 
     execFileSync('go', ['run', './cmd/migrate'], {
@@ -91,27 +125,46 @@ export default async function globalSetup() {
     })
 
     api = startProcess(apiBinary, [], apiEnv, apiRoot)
-    await waitFor('http://127.0.0.1:8080/api/v1/health', api, 'Go API')
+    await waitFor(`http://127.0.0.1:${apiPort}/api/v1/health`, api, 'Go API')
 
     web = startProcess(
       'bun',
-      ['--bun', 'x', 'vite', 'dev', '--port', '3000', '--host', '0.0.0.0'],
+      ['--bun', 'x', 'vite', 'dev', '--port', webPort, '--host', '0.0.0.0'],
       {
         ...process.env,
-        API_BASE_URL: 'http://127.0.0.1:8080',
+        API_BASE_URL: `http://127.0.0.1:${apiPort}`,
       },
       webRoot,
     )
-    await waitFor('http://127.0.0.1:3000', web, 'web app')
+    await waitFor(`http://127.0.0.1:${webPort}`, web, 'web app')
     process.env.QUEVO_E2E_CUSTOMER_PASSWORD = customerPassword
     process.env.QUEVO_E2E_OPERATOR_PASSWORD = operatorPassword
     process.env.QUEVO_E2E_MANAGER_PASSWORD = managerPassword
+    process.env.QUEVO_E2E_DATABASE_URL = databaseURL
   } catch (error) {
     await cleanup()
     throw error
   }
 
   return cleanup
+}
+
+async function findFreePort() {
+  const server = createServer()
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', resolve)
+  })
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error('Could not reserve a local port for the E2E document bucket')
+  }
+  const port = address.port
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()))
+  })
+  return port
 }
 
 function startProcess(command: string, args: string[], env: NodeJS.ProcessEnv, cwd: string) {
@@ -153,10 +206,11 @@ async function waitFor(url: string, child: ChildProcess, name: string) {
 
 async function stopProcess(child?: ChildProcess) {
   if (!child || child.exitCode !== null || child.signalCode !== null || !child.pid) return
+  const pid = child.pid
 
   const signal = process.platform === 'win32' ? child.kill.bind(child) : (name: NodeJS.Signals) => {
     try {
-      process.kill(-child.pid!, name)
+      process.kill(-pid, name)
       return true
     } catch {
       return false

@@ -21,6 +21,8 @@ docker compose exec api go run ./cmd/seed
 
 Sign in with `customer@quevo.local`, `operator@quevo.local`, or `manager@quevo.local` and use the generated passwords shown in your terminal. Rerunning the seed preserves existing passwords. For standalone API setup, use the [development guide](docs/development.md).
 
+To add the optional synthetic banking services and their request forms, run `docker compose exec api go run ./cmd/seed -bank-catalog` after the demo seed.
+
 Stop the foreground stack with `Ctrl+C`, or stop a detached stack with:
 
 ```sh

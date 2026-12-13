@@ -28,6 +28,7 @@ jobs:
       WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
       WIF_SERVICE_ACCOUNT: ${{ vars.WIF_SERVICE_ACCOUNT }}
       CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT: ${{ vars.CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT }}
+      TICKET_DOCUMENTS_BUCKET: ${{ vars.TICKET_DOCUMENTS_BUCKET }}
       CLOUD_SQL_INSTANCE: cpe334-student-project:asia-southeast1:quevo-pg
       DATABASE_SECRET: quevo-uat-database-url
       API_IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/quevo/api
@@ -59,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in GCP_PROJECT_ID GCP_REGION WIF_PROVIDER WIF_SERVICE_ACCOUNT CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT; do
+          for name in GCP_PROJECT_ID GCP_REGION WIF_PROVIDER WIF_SERVICE_ACCOUNT CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT TICKET_DOCUMENTS_BUCKET; do
             if [[ -z "${!name}" ]]; then
               echo "Missing GitHub uat environment variable: $name" >&2
               exit 1
@@ -191,6 +192,7 @@ jobs:
             --port 8080 \
             --set-cloudsql-instances "$CLOUD_SQL_INSTANCE" \
             --set-secrets "DATABASE_URL=${DATABASE_SECRET}:1" \
+            --update-env-vars "TICKET_DOCUMENTS_BUCKET=${TICKET_DOCUMENTS_BUCKET}" \
             --service-account "$CLOUD_RUN_RUNTIME_SERVICE_ACCOUNT" \
             --min 0 \
             --max-instances 3 \
@@ -251,6 +253,10 @@ jobs:
             --format='value(status.imageDigest)')"
           [[ "$api_revision_image" == "$API_IMAGE_DIGEST" ]]
           [[ "$web_revision_image" == "$WEB_IMAGE_DIGEST" ]]
+          gcloud run services describe quevo-uat-api \
+            --project "$GCP_PROJECT_ID" --region "$GCP_REGION" --format=json \
+            | jq -e --arg bucket "$TICKET_DOCUMENTS_BUCKET" \
+              '.spec.template.spec.containers[0].env[] | select(.name == "TICKET_DOCUMENTS_BUCKET" and .value == $bucket)' >/dev/null
 
           {
             echo "## Quevo UAT deployment"

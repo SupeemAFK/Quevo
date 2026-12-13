@@ -21,6 +21,7 @@ type ManagerQueue struct {
 	Name        string   `json:"name" binding:"required"`
 	Active      bool     `json:"active" binding:"required"`
 	OperatorIDs []string `json:"operatorIds" binding:"required"`
+	QueuePause
 }
 
 // ManagerOperator is an operator eligible for branch-scoped assignment.
@@ -274,7 +275,7 @@ func (r *Repository) ListQueues(ctx context.Context, managerID, branchID, servic
 	if err := r.requireManagerBranch(ctx, managerID, branchID); err != nil {
 		return nil, err
 	}
-	query := `SELECT id::text AS id, service_id::text AS service_id, name, active FROM service_queues WHERE branch_id = ?`
+	query := `SELECT q.id::text AS id, q.service_id::text AS service_id, q.name, q.active, ` + queuePauseColumns + ` FROM service_queues q WHERE q.branch_id = ?`
 	args := []any{branchID}
 	if serviceID != "" {
 		query += ` AND service_id = ?`
@@ -286,13 +287,14 @@ func (r *Repository) ListQueues(ctx context.Context, managerID, branchID, servic
 		ServiceID string
 		Name      string
 		Active    bool
+		QueuePause
 	}
 	if err := r.db.WithContext(ctx).Raw(query, args...).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	queues := make([]ManagerQueue, 0, len(rows))
 	for _, row := range rows {
-		queue := ManagerQueue{ID: row.ID, ServiceID: row.ServiceID, Name: row.Name, Active: row.Active, OperatorIDs: []string{}}
+		queue := ManagerQueue{ID: row.ID, ServiceID: row.ServiceID, Name: row.Name, Active: row.Active, OperatorIDs: []string{}, QueuePause: row.QueuePause}
 		if err := r.db.WithContext(ctx).Raw(`SELECT operator_id::text FROM queue_operators WHERE queue_id = ? ORDER BY operator_id`, queue.ID).Scan(&queue.OperatorIDs).Error; err != nil {
 			return nil, err
 		}

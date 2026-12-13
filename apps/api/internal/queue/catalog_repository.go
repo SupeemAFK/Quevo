@@ -13,7 +13,7 @@ import (
 // ListManagedBranches returns only the branches explicitly assigned to a manager.
 func (r *Repository) ListManagedBranches(ctx context.Context, managerID string) ([]ManagedBranch, error) {
 	var branches []ManagedBranch
-	err := r.db.WithContext(ctx).Raw(`SELECT b.id::text AS id, b.name
+	err := r.db.WithContext(ctx).Raw(`SELECT b.id::text AS id, b.name, b.timezone
 		FROM branch_managers bm
 		JOIN branches b ON b.id = bm.branch_id
 		JOIN users u ON u.id = bm.manager_id

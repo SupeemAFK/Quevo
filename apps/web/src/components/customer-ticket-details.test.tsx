@@ -73,6 +73,46 @@ describe('CustomerTicketDetails', () => {
     },
   )
 
+  it('preserves rank after a business date changes and hides the upcoming service estimate', () => {
+    const { rerender } = render(
+      <CustomerTicketDetails
+        feedback={null}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={{
+          ...ticket,
+          queueProgress: {
+            currentBusinessDate: true,
+            position: 1,
+            estimateAvailable: true,
+            estimatedWaitMinutes: 0,
+          },
+        }}
+      />,
+    )
+    expect(screen.getByText('Next to be called')).toBeInTheDocument()
+    expect(screen.getByText('About 0 min')).toBeInTheDocument()
+
+    rerender(
+      <CustomerTicketDetails
+        feedback={null}
+        onRefresh={vi.fn()}
+        refreshing={false}
+        ticket={{
+          ...ticket,
+          queueProgress: { currentBusinessDate: false, position: 1, estimateAvailable: false },
+        }}
+      />,
+    )
+    expect(
+      screen.getByText(`Queue position on ${ticket.businessDate}`).nextElementSibling,
+    ).toHaveTextContent('1')
+    expect(screen.getByText('Unavailable')).toBeInTheDocument()
+    expect(screen.getByText(/different business date/)).toBeInTheDocument()
+    expect(screen.queryByText('Next to be called')).not.toBeInTheDocument()
+    expect(screen.queryByText(/too few recent/)).not.toBeInTheDocument()
+  })
+
   it('requests an explicit refresh and shows success feedback', async () => {
     const user = userEvent.setup()
     const onRefresh = vi.fn()
@@ -111,7 +151,7 @@ describe('CustomerTicketDetails', () => {
     )
 
     const ticketSection = screen.getByRole('region', { name: /your ticket number/i })
-    expect(ticketSection).toHaveClass('border', 'bg-card')
+    expect(ticketSection).toHaveClass('border', 'queue-ticket')
     expect(ticketSection).not.toHaveClass('before:bg-brand-green')
   })
 

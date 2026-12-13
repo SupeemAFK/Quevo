@@ -2,10 +2,18 @@ import { Layers, Pause, Play, Plus, Save, Users } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import type { ManagedService, ManagerCounter, ManagerOperator, ManagerQueue } from '@/lib/manager'
 import { FeedbackMessage } from './feedback-message'
+import { QueueJoinControl } from './queue-join-control'
 import { Button } from './ui/button'
 
 export type ManagerQueuesCountersProps = {
   branchName: string
+  branchTimezone: string
+  onSetJoinControl: (
+    queue: ManagerQueue,
+    paused: boolean,
+    reason?: string,
+    resumeLocalAt?: string,
+  ) => void
   services: ManagedService[]
   queues: ManagerQueue[]
   counters: ManagerCounter[]
@@ -27,6 +35,8 @@ export type ManagerQueuesCountersProps = {
 
 export function ManagerQueuesCounters({
   branchName,
+  branchTimezone,
+  onSetJoinControl,
   services,
   queues,
   counters,
@@ -74,6 +84,8 @@ export function ManagerQueuesCounters({
           {services.map((service) => (
             <ServiceQueues
               key={service.id}
+              branchTimezone={branchTimezone}
+              onSetJoinControl={onSetJoinControl}
               busy={busy}
               onCreateQueue={onCreateQueue}
               onSetQueueOperators={onSetQueueOperators}
@@ -101,6 +113,8 @@ export function ManagerQueuesCounters({
 
 function ServiceQueues({
   service,
+  branchTimezone,
+  onSetJoinControl,
   queues,
   operators,
   busy,
@@ -109,6 +123,8 @@ function ServiceQueues({
   onSetQueueOperators,
 }: {
   service: ManagedService
+  branchTimezone: string
+  onSetJoinControl: ManagerQueuesCountersProps['onSetJoinControl']
   queues: ManagerQueue[]
   operators: ManagerOperator[]
   busy: boolean
@@ -151,13 +167,23 @@ function ServiceQueues({
 
       <ul className="mt-3 divide-y">
         {queues.map((queue) => (
-          <li key={`${queue.id}:${queue.name}:${queue.active}:${queue.operatorIds.join(',')}`}>
+          <li
+            key={`${queue.id}:${queue.name}:${queue.active}:${queue.paused}:${queue.operatorIds.join(',')}`}
+          >
             <QueueRow
               busy={busy}
               onSetQueueOperators={onSetQueueOperators}
               onUpdateQueue={onUpdateQueue}
               operators={operators}
               queue={queue}
+            />
+            <QueueJoinControl
+              busy={busy}
+              onSave={(paused, reason, resumeLocalAt) =>
+                onSetJoinControl(queue, paused, reason, resumeLocalAt)
+              }
+              queue={queue}
+              timezone={branchTimezone}
             />
           </li>
         ))}
@@ -215,7 +241,7 @@ function QueueRow({
         </form>
         <div className="flex items-center gap-2">
           <span className="rounded-full border px-2.5 py-1 text-xs font-semibold uppercase tracking-wide">
-            {queue.active ? 'Active' : 'Paused'}
+            {queue.active ? 'Enabled' : 'Disabled'}
           </span>
           <Button
             className="min-h-11"
@@ -225,7 +251,7 @@ function QueueRow({
             variant="outline"
           >
             {queue.active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-            {queue.active ? 'Pause queue' : 'Activate queue'}
+            {queue.active ? 'Disable queue' : 'Enable queue'}
           </Button>
           <Button
             aria-expanded={assigning}

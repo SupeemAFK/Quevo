@@ -48,7 +48,7 @@ Run the browser tests from `tests/`:
 bunx playwright test
 ```
 
-Playwright global setup starts a temporary PostgreSQL container with Testcontainers, builds and starts the real Go API with its `DATABASE_URL`, then starts the Bun web dev server. It waits for both apps to respond and shuts down the servers and container after the run. The E2E smoke test does not mock the API. Docker must be running; E2E uses ports `8080` and `3000`.
+Playwright global setup starts a temporary PostgreSQL container with Testcontainers, builds and starts the real Go API with its `DATABASE_URL`, then starts the Bun web dev server. It waits for both apps to respond and shuts down the servers and container after the run. The E2E smoke test does not mock the API. Docker must be running; defaults are ports `8080` and `3000`. Set `QUEVO_E2E_API_PORT` and `QUEVO_E2E_WEB_PORT` to use other local ports when a development server is already running.
 
 ## Test suites
 

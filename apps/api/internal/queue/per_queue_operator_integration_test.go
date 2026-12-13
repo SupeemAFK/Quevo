@@ -161,6 +161,9 @@ func TestPerQueueOperatorAssignmentPostgres(t *testing.T) {
 	}
 	var sawPriority bool
 	for _, q := range listBody.Items {
+		if q.HasCurrentTicket != (q.QueueID == priorityID) {
+			t.Fatalf("queue %s hasCurrentTicket = %t; want only priority queue marked", q.QueueID, q.HasCurrentTicket)
+		}
 		if q.QueueID == priorityID {
 			sawPriority = true
 		}
@@ -193,8 +196,8 @@ func TestPerQueueOperatorAssignmentPostgres(t *testing.T) {
 			revokedQueue = &revokedList.Items[i]
 		}
 	}
-	if revokedQueue == nil || !revokedQueue.AssignedOnly {
-		t.Fatalf("revoked queue listing = %s; want an assigned-only entry for %s", listAfterRevoke.Body.String(), priorityID)
+	if revokedQueue == nil || !revokedQueue.AssignedOnly || !revokedQueue.HasCurrentTicket {
+		t.Fatalf("revoked queue listing = %s; want an assigned-only current ticket entry for %s", listAfterRevoke.Body.String(), priorityID)
 	}
 	detailAfterRevoke := queueAPIRequest(router, http.MethodGet, operatorPath+"/tickets", nil, operator)
 	var revokedDetail OperatorQueueDetailResponse

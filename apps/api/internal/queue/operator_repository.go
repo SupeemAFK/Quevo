@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -15,15 +16,16 @@ import (
 var ErrInvalidTransition = errors.New("invalid ticket transition")
 
 type OperatorQueue struct {
-	BranchID     string
-	BranchName   string
-	ServiceID    string
-	ServiceName  string
-	QueueID      string
-	QueueName    string
-	BusinessDate string
-	WaitingCount int64
-	AssignedOnly bool
+	BranchID         string
+	BranchName       string
+	ServiceID        string
+	ServiceName      string
+	QueueID          string
+	QueueName        string
+	BusinessDate     string
+	WaitingCount     int64
+	AssignedOnly     bool
+	HasCurrentTicket bool
 }
 
 type OperatorQueueDetail struct {
@@ -75,7 +77,8 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		to_char((now() AT TIME ZONE b.timezone)::date, 'YYYY-MM-DD') AS business_date,
 		(SELECT count(*) FROM tickets t WHERE t.branch_id = b.id AND t.queue_id = q.id
 		 AND t.business_date = (now() AT TIME ZONE b.timezone)::date AND t.status = 'WAITING') AS waiting_count,
-		(NOT (`+OperatorQueueAuthSQL+`)) AS assigned_only
+		(NOT (`+OperatorQueueAuthSQL+`)) AS assigned_only,
+		`+operatorAssignedTicketSQL+` AS has_current_ticket
 		FROM service_queues q
 		JOIN services s ON s.id = q.service_id AND s.branch_id = q.branch_id
 		JOIN branches b ON b.id = q.branch_id
@@ -92,6 +95,67 @@ func (r *Repository) ListOperatorQueues(ctx context.Context, operatorID string) 
 		queues = []OperatorQueue{}
 	}
 	return queues, nil
+}
+
+func (r *Repository) listOperatorCurrentTicketIDs(ctx context.Context, operatorID string) ([]string, error) {
+	var ticketIDs []string
+	err := r.db.WithContext(ctx).Raw(`SELECT id::text FROM tickets
+		WHERE assigned_operator_id = ? AND status IN ('PENDING', 'OPERATING')
+		ORDER BY id`, operatorID).Scan(&ticketIDs).Error
+	if err != nil {
+		return nil, fmt.Errorf("list operator's current ticket IDs: %w", err)
+	}
+	if ticketIDs == nil {
+		ticketIDs = []string{}
+	}
+	return ticketIDs, nil
+}
+
+// operatorQueueUpdateScopes returns the operator's current queue-wide grants
+// and assigned active tickets. Assigned ticket IDs are kept even when the
+// operator also has queue-wide access so ticket updates cannot be displaced by
+// unrelated queue hints while a stream is catching up.
+func (r *Repository) operatorQueueUpdateScopes(ctx context.Context, operatorID string) ([]string, []string, error) {
+	queues, err := r.ListOperatorQueues(ctx, operatorID)
+	if err != nil {
+		return nil, nil, err
+	}
+	queueIDs, _ := operatorQueueUpdateScope(queues)
+	ticketIDs, err := r.listOperatorCurrentTicketIDs(ctx, operatorID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return queueIDs, ticketIDs, nil
+}
+
+// operatorCanReceiveQueueUpdate rechecks an operator's current authorization
+// immediately before an SSE hint is written. Queue grants can change while a
+// stream remains open, so the subscription's initial scope is not sufficient.
+func (r *Repository) operatorCanReceiveQueueUpdate(ctx context.Context, operatorID string, notice queueUpdateNotice, queueIDs, ticketIDs []string) (bool, error) {
+	for _, queueID := range queueIDs {
+		if queueID == notice.QueueID {
+			return true, nil
+		}
+	}
+	for _, ticketID := range ticketIDs {
+		if ticketID == notice.TicketID {
+			return true, nil
+		}
+	}
+
+	// A completed, skipped, or no-show ticket is no longer in the active-ticket
+	// scope. Preserve its final refresh only for the operator still recorded as
+	// its assignee; unrelated queue notices remain denied after grant revocation.
+	var assignedTerminalTicket bool
+	err := r.db.WithContext(ctx).Raw(`SELECT EXISTS (
+		SELECT 1 FROM tickets
+		WHERE id = ? AND queue_id = ? AND assigned_operator_id = ?
+		AND status IN ('COMPLETED', 'SKIPPED', 'NO_SHOW')
+	)`, notice.TicketID, notice.QueueID, operatorID).Scan(&assignedTerminalTicket).Error
+	if err != nil {
+		return false, fmt.Errorf("check terminal ticket update scope: %w", err)
+	}
+	return assignedTerminalTicket, nil
 }
 
 func (r *Repository) GetOperatorQueue(ctx context.Context, operatorID, branchID, serviceID string) (OperatorQueueDetail, error) {
@@ -132,7 +196,7 @@ func (r *Repository) GetOperatorQueueByQueue(ctx context.Context, operatorID, br
 	}
 	var current Ticket
 	err = r.db.WithContext(ctx).Table("tickets AS t").
-		Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name").
+		Select("t.id::text AS id, t.ticket_number, t.status, t.business_date, t.joined_at, t.queue_id::text AS queue_id, q.name AS queue_name, t.service_request_answers").
 		Joins("JOIN service_queues AS q ON q.id = t.queue_id").
 		Where("t.branch_id = ? AND t.queue_id = ? AND t.assigned_operator_id = ? AND t.status IN ('PENDING', 'OPERATING')", branchID, queueID, operatorID).
 		Take(&current).Error
@@ -176,11 +240,15 @@ func (r *Repository) TransitionTicket(ctx context.Context, operatorID, ticketID,
 		if status != expected {
 			return ErrInvalidTransition
 		}
+		var rawAnswers []byte
 		err = tx.Raw(update+` RETURNING id::text, ticket_number, status, business_date, joined_at,
-			queue_id::text, (SELECT q.name FROM service_queues q WHERE q.id = tickets.queue_id)`, ticketID).
-			Row().Scan(&ticket.ID, &ticket.TicketNumber, &ticket.Status, &ticket.BusinessDate, &ticket.JoinedAt, &ticket.QueueID, &ticket.QueueName)
+			queue_id::text, (SELECT q.name FROM service_queues q WHERE q.id = tickets.queue_id), service_request_answers`, ticketID).
+			Row().Scan(&ticket.ID, &ticket.TicketNumber, &ticket.Status, &ticket.BusinessDate, &ticket.JoinedAt, &ticket.QueueID, &ticket.QueueName, &rawAnswers)
 		if err != nil {
 			return fmt.Errorf("transition ticket to %s: %w", next, err)
+		}
+		if err := json.Unmarshal(rawAnswers, &ticket.RequestAnswers); err != nil {
+			return fmt.Errorf("decode assigned ticket request answers: %w", err)
 		}
 		if err := writeTicketEvent(tx, ticket.ID, status, next, operatorID); err != nil {
 			return err
@@ -204,8 +272,8 @@ func writeTicketEvent(tx *gorm.DB, ticketID, fromStatus, toStatus, actorID strin
 	if actorID != "" {
 		actor = actorID
 	}
-	if err := tx.Exec(`INSERT INTO ticket_events (id, ticket_id, from_status, to_status, actor_id)
-		VALUES (?, ?, ?, ?, ?)`, uuid.NewString(), ticketID, nullableStatus(fromStatus), toStatus, actor).Error; err != nil {
+	if err := tx.Exec(`INSERT INTO ticket_events (id, ticket_id, from_status, to_status, actor_id, occurred_at)
+		VALUES (?, ?, ?, ?, ?, clock_timestamp())`, uuid.NewString(), ticketID, nullableStatus(fromStatus), toStatus, actor).Error; err != nil {
 		return fmt.Errorf("record ticket status event: %w", err)
 	}
 	return nil

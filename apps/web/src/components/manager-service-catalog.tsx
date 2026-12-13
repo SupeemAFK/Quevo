@@ -2,6 +2,7 @@ import { Pause, Play, Plus, Save, Store } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import type { ManagedService } from '@/lib/manager'
 import { FeedbackMessage } from './feedback-message'
+import { ServiceIcon } from './service-icon'
 import { Button } from './ui/button'
 
 type ManagerServiceCatalogProps = {
@@ -103,6 +104,7 @@ function ServiceRow({
   return (
     <article className="flex flex-wrap items-center justify-between gap-4 py-5">
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+        <ServiceIcon name={name} className="shrink-0 text-muted-foreground" size={18} />
         <div className="min-w-48 flex-1">
           <label className="sr-only" htmlFor={`service-name-${service.id}`}>
             Service name for {service.name}

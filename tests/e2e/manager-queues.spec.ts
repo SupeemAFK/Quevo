@@ -37,12 +37,14 @@ test('branch manager configures queues, counters, and assignments', async ({ pag
     .click()
   await expect(page.getByLabel(`Queue name for ${renamed}`)).toBeVisible()
 
-  // Pause then activate.
-  const queueSection = page.locator('li', { hasText: renamed })
-  await queueSection.getByRole('button', { name: 'Pause queue' }).click()
-  await expect(queueSection.getByText('Paused')).toBeVisible()
-  await queueSection.getByRole('button', { name: 'Activate queue' }).click()
-  await expect(queueSection.getByText('Active')).toBeVisible()
+  // Disable then re-enable the queue configuration.
+  const queueSection = page
+    .getByRole('region', { name: 'Queues for General Service' })
+    .locator('li', { hasText: renamed })
+  await queueSection.getByRole('button', { name: 'Disable queue' }).click()
+  await expect(queueSection.getByText('Disabled', { exact: true })).toBeVisible()
+  await queueSection.getByRole('button', { name: 'Enable queue' }).click()
+  await expect(queueSection.getByText('Enabled', { exact: true })).toBeVisible()
 
   // Create a counter and assign it to the queue.
   await page.getByLabel('New counter name').fill(counterName)

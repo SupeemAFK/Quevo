@@ -16,10 +16,6 @@ function getSnapshot() {
     : false
 }
 
-function getServerSnapshot() {
-  return false
-}
-
-export function usePrefersReducedMotion() {
-  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
+export function usePrefersReducedMotion(serverPrefersReducedMotion = false) {
+  return useSyncExternalStore(subscribe, getSnapshot, () => serverPrefersReducedMotion)
 }

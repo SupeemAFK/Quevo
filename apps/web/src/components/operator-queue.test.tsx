@@ -55,6 +55,30 @@ describe('OperatorQueue', () => {
     expect(onRefresh).not.toHaveBeenCalled()
   })
 
+  it('links to the current ticket from another queue with customers waiting', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    render(
+      <OperatorQueue
+        detail={detail}
+        currentTicketElsewhere={{ queueLabel: 'Card Services · Main queue', onOpen }}
+        busy={false}
+        refreshing={false}
+        pendingAction={null}
+        message=""
+        error=""
+        onAction={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Your current ticket is in another queue')).toBeInTheDocument()
+    expect(screen.getByText('Card Services · Main queue')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Call next' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Go to current ticket' }))
+    expect(onOpen).toHaveBeenCalledOnce()
+  })
+
   it('shows only actions allowed by the current ticket state', async () => {
     const user = userEvent.setup()
     const onAction = vi.fn()
