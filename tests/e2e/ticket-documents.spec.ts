@@ -8,6 +8,14 @@ const pixel = Buffer.from(
   'base64',
 )
 
+const mib = 1024 * 1024
+
+function pdfAttachment(name: string, size: number) {
+  const buffer = Buffer.alloc(size, 0x20)
+  buffer.write('%PDF-1.7\n')
+  return { name, mimeType: 'application/pdf', buffer }
+}
+
 test('banking services require documents, preview images, and preserve uploads on ticket reload', async ({
   browser,
   page,
@@ -54,7 +62,20 @@ test('banking services require documents, preview images, and preserve uploads o
     await page.getByRole('button', { name: 'Join queue' }).click()
     await expect(page.getByText('Choose up to five PDF, PNG, or JPG files of at most 10 MiB each.')).toBeVisible()
 
-    await picker.setInputFiles({ name: scenario.fileName, mimeType: 'image/png', buffer: pixel })
+    const documents = [{ name: scenario.fileName, mimeType: 'image/png', buffer: pixel }]
+    if (scenario.service === 'Account Opening') {
+      documents.push(
+        pdfAttachment('supporting-one.pdf', 10 * mib),
+        pdfAttachment('supporting-two.pdf', 10 * mib),
+        pdfAttachment('supporting-three.pdf', 10 * mib - pixel.length),
+      )
+      await picker.setInputFiles([...documents, pdfAttachment('over-limit.pdf', 9)])
+      await page.getByRole('button', { name: 'Join queue' }).click()
+      await expect(page.getByText('Supporting documents must total 30 MiB or less.')).toBeVisible()
+      await expect(page).toHaveURL(/\/customer$/)
+    }
+
+    await picker.setInputFiles(documents)
     const preview = page.getByRole('img', { name: `Preview of ${scenario.fileName}` })
     await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1)
     await page.getByRole('button', { name: 'Join queue' }).click()

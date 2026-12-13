@@ -2,7 +2,7 @@
 
 Quevo stores newly uploaded ticket attachments in a private Google Cloud Storage bucket. PostgreSQL retains each document's ticket, uploader, display filename, validated media type, byte size, SHA-256 digest, and opaque object key. The original filename is never used as an object key.
 
-The API validates each file before storage (PDF, PNG, or JPEG; at most 10 MiB; up to five per request), authorizes every document read against the ticket owner, assigned operator, or branch manager, and streams bytes through the API. It does not create public object URLs. Reads verify the stored size and digest before returning content. Existing rows with bytes in PostgreSQL continue to work.
+The API validates each file before storage (PDF, PNG, or JPEG; at most 10 MiB per file; up to five files and 30 MiB total per request), authorizes every document read against the ticket owner, assigned operator, or branch manager, and streams bytes through the API. It does not create public object URLs. Reads verify the stored size and digest before returning content. Existing rows with bytes in PostgreSQL continue to work.
 
 ## Runtime configuration
 

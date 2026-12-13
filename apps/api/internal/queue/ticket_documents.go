@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	maxTicketDocuments     = 5
-	maxTicketDocumentBytes = objectstorage.MaxTicketDocumentBytes
-	maxDocumentRequest     = maxTicketDocuments*maxTicketDocumentBytes + (128 << 10)
+	maxTicketDocuments          = 5
+	maxTicketDocumentBytes      = objectstorage.MaxTicketDocumentBytes
+	maxTotalTicketDocumentBytes = 30 << 20
+	maxDocumentRequest          = maxTotalTicketDocumentBytes + (128 << 10)
 )
 
 var (
@@ -36,6 +37,7 @@ var (
 )
 
 const invalidDocumentMessage = "Choose up to five PDF, PNG, or JPG files of at most 10 MiB each."
+const documentBatchTooLargeMessage = "Supporting documents must total 30 MiB or less."
 
 var errInvalidDocument = errors.New("invalid supporting document")
 
@@ -65,7 +67,7 @@ type storedTicketDocument struct {
 }
 
 // @Summary Join a queue with supporting documents
-// @Description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
+// @Description Stores up to five private PDF, PNG, or JPG files (10 MiB each, 30 MiB total) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
 // @ID postCustomerTicketWithDocuments
 // @Tags tickets
 // @Accept mpfd
@@ -90,7 +92,7 @@ func (h Handler) joinQueueWithDocuments(c *gin.Context) {
 	if err := c.Request.ParseMultipartForm(2 << 20); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeQueueError(c, http.StatusRequestEntityTooLarge, "invalid_ticket_documents", invalidDocumentMessage)
+			writeQueueError(c, http.StatusRequestEntityTooLarge, "invalid_ticket_documents", documentBatchTooLargeMessage)
 			return
 		}
 		writeQueueError(c, http.StatusBadRequest, "invalid_ticket_documents", invalidDocumentMessage)
@@ -111,7 +113,13 @@ func (h Handler) joinQueueWithDocuments(c *gin.Context) {
 		return
 	}
 	documents := make([]ticketDocumentUpload, 0, len(files))
+	var totalBytes int64
 	for _, file := range files {
+		totalBytes += file.Size
+		if totalBytes > maxTotalTicketDocumentBytes {
+			writeQueueError(c, http.StatusRequestEntityTooLarge, "invalid_ticket_documents", documentBatchTooLargeMessage)
+			return
+		}
 		document, err := readDocumentUpload(file)
 		if err != nil {
 			writeQueueError(c, http.StatusBadRequest, "invalid_ticket_documents", invalidDocumentMessage)

@@ -95,7 +95,7 @@ export interface paths {
         put?: never;
         /**
          * Join a queue with supporting documents
-         * @description Stores up to five private PDF, PNG, or JPG files (10 MiB each) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
+         * @description Stores up to five private PDF, PNG, or JPG files (10 MiB each, 30 MiB total) and creates the ticket with their metadata. A customer may have only one active ticket across Quevo. If ticket creation fails, uploaded objects are removed.
          */
         post: operations["postCustomerTicketWithDocuments"];
         delete?: never;
